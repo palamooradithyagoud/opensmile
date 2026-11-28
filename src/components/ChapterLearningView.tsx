@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { DentalAnatomyAnimation } from './DentalAnatomyAnimation';
+import { DentalMaterialsAnimation } from './DentalMaterialsAnimation';
 
 export interface LearningStageSummary {
   num: string;
@@ -898,6 +899,12 @@ export function ChapterLearningView({
                 {subject.id === 1 && (
                   <div className="mt-6 rounded-2xl border border-[#0284C7] bg-white px-3 py-2 overflow-hidden max-w-xl">
                     <DentalAnatomyAnimation />
+                  </div>
+                )}
+
+                {subject.id === 2 && (
+                  <div className="mt-6 rounded-2xl border border-[#0284C7] bg-white px-3 py-2 overflow-hidden max-w-xl">
+                    <DentalMaterialsAnimation />
                   </div>
                 )}
 

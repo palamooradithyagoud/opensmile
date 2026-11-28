@@ -1,5 +1,9 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { DentalAnatomyAnimation } from './components/DentalAnatomyAnimation';
+import { DentalMaterialsAnimation } from './components/DentalMaterialsAnimation';
+import { ToothMorphologyGame } from './components/ToothMorphologyGame';
+import { EnamelDentinPulpGame } from './components/EnamelDentinPulpGame';
+import { DentalMaterialsLabGame } from './components/DentalMaterialsLabGame';
 import {
   ChapterLearningView,
   type LearningSession,
@@ -704,11 +708,15 @@ function DentalRoadmap({ resetSignal = 0 }: { resetSignal?: number }) {
   const [completedTopics, setCompletedTopics] = useState<string[]>([]);
   const [activeUnit, setActiveUnit] = useState<{ unitId: number; focusedTopic?: string } | null>(null);
   const [learningSession, setLearningSession] = useState<LearningSession | null>(null);
+  const [activeGame, setActiveGame] = useState<string | null>(null);
+  const [comingSoonPractice, setComingSoonPractice] = useState<{ label: string; unitId: number } | null>(null);
 
   useEffect(() => {
     if (resetSignal > 0) {
       setLearningSession(null);
       setActiveUnit(null);
+      setActiveGame(null);
+      setComingSoonPractice(null);
     }
   }, [resetSignal]);
 
@@ -756,6 +764,39 @@ function DentalRoadmap({ resetSignal = 0 }: { resetSignal?: number }) {
       prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key],
     );
   };
+
+  if (activeGame === '3D Tooth Morphology & Numbering') {
+    return (
+      <ToothMorphologyGame
+        onExit={() => {
+          setActiveGame(null);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
+    );
+  }
+
+  if (activeGame === 'Play: Enamel, Dentin & Pulp Explorer') {
+    return (
+      <EnamelDentinPulpGame
+        onExit={() => {
+          setActiveGame(null);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
+    );
+  }
+
+  if (activeGame === 'Play: Dental Materials Lab') {
+    return (
+      <DentalMaterialsLabGame
+        onExit={() => {
+          setActiveGame(null);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
+    );
+  }
 
   if (learningSession) {
     return (
@@ -830,37 +871,66 @@ function DentalRoadmap({ resetSignal = 0 }: { resetSignal?: number }) {
     );
   };
 
-  const renderPracticeCard = (items: PracticeItem[]) => (
+  const renderPracticeCard = (items: PracticeItem[], firstSubjectId: number) => (
     <div className="rounded-2xl overflow-hidden border border-neutral-200 bg-white shadow-[0_6px_24px_rgba(15,23,42,0.06)]">
       <div className="bg-[#1e2024] text-white px-4 py-2.5 flex items-center justify-between">
         <span className="text-xs sm:text-sm font-semibold tracking-tight">Practise free</span>
       </div>
       <div className="p-2.5 space-y-2">
-        {items.map((item) => (
-          <div
-            key={item.label}
-            className={`rounded-xl px-3 py-2 flex items-center gap-2.5 border ${
-              item.kind === 'guide'
-                ? 'bg-slate-50 border-dashed border-slate-300'
-                : 'bg-amber-50 border-amber-300'
-            }`}
-          >
-            {item.kind === 'guide' ? (
-              <span className="w-6 h-6 shrink-0 rounded-md bg-neutral-900 text-white text-[11px] font-bold flex items-center justify-center">
-                S
-              </span>
-            ) : (
-              <span className="w-6 h-6 shrink-0 rounded-md bg-amber-400 text-black flex items-center justify-center">
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M8 5v14l11-7z" />
-                </svg>
-              </span>
-            )}
-            <span className="text-xs sm:text-sm font-medium text-neutral-800">
-              {item.label}
-            </span>
-          </div>
-        ))}
+        {items.map((item) => {
+          const isMorphologyGame = item.label === '3D Tooth Morphology & Numbering';
+          const isExplorerGame = item.label === 'Play: Enamel, Dentin & Pulp Explorer';
+          const isMaterialsLabGame = item.label === 'Play: Dental Materials Lab';
+          const isLiveGame = isMorphologyGame || isExplorerGame || isMaterialsLabGame;
+          return (
+            <button
+              key={item.label}
+              type="button"
+              onClick={() => {
+                if (isLiveGame) {
+                  setActiveGame(item.label);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                } else {
+                  setComingSoonPractice({ label: item.label, unitId: firstSubjectId });
+                }
+              }}
+              className={`w-full rounded-xl px-3 py-2 flex items-center justify-between gap-2.5 border text-left hover:brightness-95 transition-all ${
+                item.kind === 'guide'
+                  ? 'bg-slate-50 border-dashed border-slate-300'
+                  : 'bg-amber-50 border-amber-300'
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                {item.kind === 'guide' ? (
+                  <span className="w-6 h-6 shrink-0 rounded-md bg-neutral-900 text-white text-[11px] font-bold flex items-center justify-center">
+                    S
+                  </span>
+                ) : (
+                  <span className="w-6 h-6 shrink-0 rounded-md bg-amber-400 text-black flex items-center justify-center">
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
+                      <path d="M8 5v14l11-7z" />
+                    </svg>
+                  </span>
+                )}
+                <span className="text-xs sm:text-sm font-medium text-neutral-800 truncate">
+                  {item.label}
+                </span>
+              </div>
+
+              {isMorphologyGame && (
+                <span className="shrink-0 px-2 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-bold uppercase tracking-wider">
+                  Play 3D
+                </span>
+              )}
+
+              {(isExplorerGame || isMaterialsLabGame) && (
+                <span className="shrink-0 px-2 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-bold uppercase tracking-wider">
+                  Play
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
     </div>
   );
@@ -917,7 +987,7 @@ function DentalRoadmap({ resetSignal = 0 }: { resetSignal?: number }) {
                 <div className="flex items-center w-full order-2 lg:order-1">
                   <div className="flex-1 min-w-0">
                     {leftHasSubjects && renderSubjectsCard(stage)}
-                    {leftHasPractice && stage.practice && renderPracticeCard(stage.practice)}
+                    {leftHasPractice && stage.practice && renderPracticeCard(stage.practice, stage.subjects[0].id)}
                   </div>
                   {hasLeftCard ? (
                     <svg
@@ -973,7 +1043,7 @@ function DentalRoadmap({ resetSignal = 0 }: { resetSignal?: number }) {
                   )}
                   <div className="flex-1 min-w-0">
                     {rightHasSubjects && renderSubjectsCard(stage)}
-                    {rightHasPractice && stage.practice && renderPracticeCard(stage.practice)}
+                    {rightHasPractice && stage.practice && renderPracticeCard(stage.practice, stage.subjects[0].id)}
                   </div>
                 </div>
               </div>
@@ -1041,6 +1111,10 @@ function DentalRoadmap({ resetSignal = 0 }: { resetSignal?: number }) {
                   <div className="rounded-xl border border-[#0284C7] bg-white px-2 py-1.5 overflow-hidden">
                     <DentalAnatomyAnimation />
                   </div>
+                ) : subject.id === 2 ? (
+                  <div className="rounded-xl border border-[#0284C7] bg-white px-2 py-1.5 overflow-hidden">
+                    <DentalMaterialsAnimation />
+                  </div>
                 ) : (
                   <div className={`rounded-xl border ${theme.nodeBorder} ${theme.rowBg} p-4`}>
                     <div className="flex flex-col items-center gap-3 py-2">
@@ -1092,23 +1166,20 @@ function DentalRoadmap({ resetSignal = 0 }: { resetSignal?: number }) {
                           key={topicKey}
                           type="button"
                           onClick={() => toggleTopic(topicKey)}
-                          className={`w-full flex items-center gap-3 text-left px-2 py-1.5 rounded-lg transition-colors ${
-                            isFocused ? 'bg-neutral-100' : 'hover:bg-neutral-50'
-                          }`}
+                          className={`w-full flex items-center gap-3 text-left px-2 py-1.5 rounded-lg transition-colors ${isFocused ? 'bg-neutral-100' : 'hover:bg-neutral-50'
+                            }`}
                         >
                           <span
-                            className={`min-w-[2.4rem] px-1.5 py-0.5 rounded-md border text-xs font-bold text-center tabular-nums transition-colors ${
-                              isDone
+                            className={`min-w-[2.4rem] px-1.5 py-0.5 rounded-md border text-xs font-bold text-center tabular-nums transition-colors ${isDone
                                 ? `${theme.badgeBg} border-transparent text-white`
                                 : 'bg-white border-neutral-300 text-neutral-800'
-                            }`}
+                              }`}
                           >
                             {subject.id}.{idx + 1}
                           </span>
                           <span
-                            className={`text-sm leading-snug ${
-                              isDone ? 'line-through text-neutral-400' : 'text-neutral-900'
-                            }`}
+                            className={`text-sm leading-snug ${isDone ? 'line-through text-neutral-400' : 'text-neutral-900'
+                              }`}
                           >
                             {topic}
                           </span>
@@ -1140,8 +1211,8 @@ function DentalRoadmap({ resetSignal = 0 }: { resetSignal?: number }) {
                     const nextIdx = activeUnit?.focusedTopic
                       ? subject.topics.indexOf(activeUnit.focusedTopic)
                       : subject.topics.findIndex(
-                          (t) => !completedTopics.includes(`${subject.id}:${t}`),
-                        );
+                        (t) => !completedTopics.includes(`${subject.id}:${t}`),
+                      );
                     setLearningSession({
                       unitId: subject.id,
                       view: 'lesson',
@@ -1193,6 +1264,71 @@ function DentalRoadmap({ resetSignal = 0 }: { resetSignal?: number }) {
           </div>
         );
       })()}
+
+      {/* Upcoming Practice Game Modal */}
+      {comingSoonPractice && (
+        <div
+          onClick={() => setComingSoonPractice(null)}
+          className="fixed inset-0 z-[100] bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl bg-white border border-neutral-200 shadow-2xl p-6 space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="inline-block px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold uppercase tracking-wider">
+                  Interactive Lab
+                </span>
+                <h3 className="text-lg font-bold text-neutral-950 mt-2">
+                  {comingSoonPractice.label}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setComingSoonPractice(null)}
+                aria-label="Close modal"
+                className="w-8 h-8 rounded-lg border border-neutral-200 flex items-center justify-center text-neutral-500 hover:text-neutral-900"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                  <path d="M18 6 6 18M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+            <p className="text-sm text-neutral-600 leading-relaxed">
+              This interactive game module is queued next. In the meantime, play{' '}
+              <span className="font-semibold text-neutral-900">3D Tooth Morphology &amp; Numbering</span>{' '}
+              or open Unit {comingSoonPractice.unitId} study notes.
+            </p>
+            <div className="flex flex-wrap items-center gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setComingSoonPractice(null);
+                  setActiveGame('3D Tooth Morphology & Numbering');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-xs font-semibold text-white transition-colors"
+              >
+                Play 3D Morphology Game
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const uId = comingSoonPractice.unitId;
+                  setComingSoonPractice(null);
+                  setActiveUnit({ unitId: uId });
+                }}
+                className="px-4 py-2 rounded-xl border border-neutral-300 bg-white hover:bg-neutral-50 text-xs font-semibold text-neutral-800 transition-colors"
+              >
+                Open Unit {comingSoonPractice.unitId}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1241,11 +1377,10 @@ function OpenSmilePillNavbar({
                 e.preventDefault();
                 handleLinkClick(item.label);
               }}
-              className={`text-sm font-medium transition-colors whitespace-nowrap ${
-                activeTab === item.label
+              className={`text-sm font-medium transition-colors whitespace-nowrap ${activeTab === item.label
                   ? 'text-white'
                   : 'text-neutral-400 hover:text-white'
-              }`}
+                }`}
             >
               {item.label}
             </a>
@@ -1278,11 +1413,10 @@ function OpenSmilePillNavbar({
                 e.preventDefault();
                 handleLinkClick(item.label);
               }}
-              className={`px-4 py-2.5 rounded-xl text-sm font-medium transition-colors ${
-                activeTab === item.label
+              className={`px-4 py-2.5 rounded-xl text-sm font-medium transition-colors ${activeTab === item.label
                   ? 'bg-white/10 text-white'
                   : 'text-neutral-300 hover:bg-white/5 hover:text-white'
-              }`}
+                }`}
             >
               {item.label}
             </a>
@@ -1499,18 +1633,16 @@ function PricingSwitch({
       <button
         type="button"
         onClick={() => onSwitch('0')}
-        className={`relative z-10 w-full sm:h-14 h-10 rounded-full sm:px-6 px-3 sm:py-2 py-1 font-medium transition-colors duration-200 ${
-          selectedIndex === 0 ? 'text-white' : 'text-neutral-500 hover:text-black'
-        }`}
+        className={`relative z-10 w-full sm:h-14 h-10 rounded-full sm:px-6 px-3 sm:py-2 py-1 font-medium transition-colors duration-200 ${selectedIndex === 0 ? 'text-white' : 'text-neutral-500 hover:text-black'
+          }`}
       >
         {button1}
       </button>
       <button
         type="button"
         onClick={() => onSwitch('1')}
-        className={`relative z-10 w-full sm:h-14 h-10 rounded-full sm:px-6 px-3 sm:py-2 py-1 font-medium transition-colors duration-200 ${
-          selectedIndex === 1 ? 'text-white' : 'text-neutral-500 hover:text-black'
-        }`}
+        className={`relative z-10 w-full sm:h-14 h-10 rounded-full sm:px-6 px-3 sm:py-2 py-1 font-medium transition-colors duration-200 ${selectedIndex === 1 ? 'text-white' : 'text-neutral-500 hover:text-black'
+          }`}
       >
         {button2}
       </button>
@@ -1552,19 +1684,19 @@ function PricingSection() {
 
   const featuresList = isPro
     ? [
-        { label: 'All 3D Dental Simulations (Veneers, Crowns, Whitening, Implants)', included: true },
-        { label: 'Gamified Learning Roadmap', included: true },
-        { label: 'Full Learning Videos Library', included: true },
-        { label: 'Interactive Before & After Smile Preview', included: true },
-        { label: 'Step-by-step Clinical Guides', included: true },
-        { label: 'Progress Tracking & Priority Support', included: true },
-      ]
+      { label: 'All 3D Dental Simulations (Veneers, Crowns, Whitening, Implants)', included: true },
+      { label: 'Gamified Learning Roadmap', included: true },
+      { label: 'Full Learning Videos Library', included: true },
+      { label: 'Interactive Before & After Smile Preview', included: true },
+      { label: 'Step-by-step Clinical Guides', included: true },
+      { label: 'Progress Tracking & Priority Support', included: true },
+    ]
     : [
-        { label: '1–2 Dental Simulations', included: true },
-        { label: 'Basic Learning Roadmap', included: true },
-        { label: 'No Gamification', included: false },
-        { label: 'No Learning Videos', included: false },
-      ];
+      { label: '1–2 Dental Simulations', included: true },
+      { label: 'Basic Learning Roadmap', included: true },
+      { label: 'No Gamification', included: false },
+      { label: 'No Learning Videos', included: false },
+    ];
 
   const headingWords = "Let's get started".split(' ');
 
@@ -1582,169 +1714,169 @@ function PricingSection() {
           }}
         />
 
-      <div className="relative z-10 py-10 md:py-14 px-4">
-        <div className="max-w-4xl mx-auto text-center">
-          <div style={getRevealStyle(0)} className="flex items-center justify-center mb-4">
-            <span className="inline-flex items-center px-4 py-1.5 rounded-full bg-white/85 backdrop-blur-sm shadow-sm">
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-                className="text-blue-500 mr-2"
-              >
-                <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
-              </svg>
-              <span className="text-blue-600 font-medium text-sm">Time to connect</span>
-            </span>
-          </div>
-
-          <h2 className="md:text-5xl sm:text-4xl text-3xl font-semibold text-gray-900 mb-4 leading-[120%]">
-            <span className="inline-flex flex-wrap justify-center gap-x-3">
-              {headingWords.map((word, idx) => (
-                <span key={word} className="inline-block overflow-hidden">
-                  <span
-                    style={{
-                      display: 'inline-block',
-                      transform: visible ? 'translateY(0)' : 'translateY(110%)',
-                      opacity: visible ? 1 : 0,
-                      transition: `transform 0.55s cubic-bezier(0.22,1,0.36,1) ${250 + idx * 120}ms, opacity 0.45s ease ${250 + idx * 120}ms`,
-                    }}
-                  >
-                    {word}
-                  </span>
-                </span>
-              ))}
-            </span>
-          </h2>
-
-          <p style={getRevealStyle(1)} className="text-lg md:text-xl text-gray-700">
-            Unlock dental simulations, guided roadmaps, and clinical learning videos.
-          </p>
-        </div>
-      </div>
-
-      <div className="relative z-10 px-2 md:px-4">
-        <div className="max-w-6xl mx-auto">
-          <div className="grid sm:grid-cols-2 md:gap-12 gap-8 items-center">
-            <div>
-              <h3 style={getRevealStyle(2)} className="text-3xl font-medium text-gray-900 mb-5">
-                What&apos;s inside
-              </h3>
-
-              <div className="space-y-4">
-                {featuresList.map((feature, index) => (
-                  <div
-                    key={feature.label}
-                    style={getRevealStyle(3 + index, 80)}
-                    className="flex items-center"
-                  >
-                    {feature.included ? (
-                      <div className="w-6 h-6 shrink-0 bg-blue-500 shadow-md shadow-blue-500/40 rounded-full flex items-center justify-center mr-3">
-                        <svg
-                          width="14"
-                          height="14"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2.4"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          className="text-white"
-                        >
-                          <path d="M18 6 7 17l-5-5" />
-                          <path d="m22 10-7.5 7.5L13 16" />
-                        </svg>
-                      </div>
-                    ) : (
-                      <div className="w-6 h-6 shrink-0 bg-neutral-200 rounded-full flex items-center justify-center mr-3">
-                        <svg
-                          width="12"
-                          height="12"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2.5"
-                          strokeLinecap="round"
-                          className="text-neutral-500"
-                        >
-                          <path d="M18 6 6 18M6 6l12 12" />
-                        </svg>
-                      </div>
-                    )}
-                    <span className={feature.included ? 'text-gray-800 font-medium' : 'text-gray-500 line-through'}>
-                      {feature.label}
-                    </span>
-                  </div>
-                ))}
-              </div>
+        <div className="relative z-10 py-10 md:py-14 px-4">
+          <div className="max-w-4xl mx-auto text-center">
+            <div style={getRevealStyle(0)} className="flex items-center justify-center mb-4">
+              <span className="inline-flex items-center px-4 py-1.5 rounded-full bg-white/85 backdrop-blur-sm shadow-sm">
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  className="text-blue-500 mr-2"
+                >
+                  <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
+                </svg>
+                <span className="text-blue-600 font-medium text-sm">Time to connect</span>
+              </span>
             </div>
 
-            <div className="space-y-7 bg-white/75 backdrop-blur-xl rounded-2xl border border-white/90 shadow-[0_12px_40px_rgba(15,23,42,0.08)] p-6 md:p-8">
-              <div style={getRevealStyle(3)}>
-                <h4 className="font-semibold text-gray-900 mb-1">Choose your plan</h4>
-                <p className="text-sm text-gray-600 mb-2">
-                  Start with 1–2 free simulations or unlock full Pro access
-                </p>
-                <PricingSwitch
-                  button1="Free"
-                  button2="Pro"
-                  selectedIndex={isPro ? 1 : 0}
-                  onSwitch={(val) => setIsPro(val === '1')}
-                />
-              </div>
-
-              <div style={getRevealStyle(4)} className={!isPro ? 'opacity-50 transition-opacity duration-200' : 'transition-opacity duration-200'}>
-                <h4 className="font-semibold text-gray-900 mb-1">Billing duration</h4>
-                <p className="text-sm text-gray-600 mb-2">
-                  Save ₹1,000 when choosing the Yearly plan
-                </p>
-                <PricingSwitch
-                  button1="1 Month"
-                  button2="Yearly"
-                  selectedIndex={isYearly ? 1 : 0}
-                  onSwitch={(val) => {
-                    setIsPro(true);
-                    setIsYearly(val === '1');
-                  }}
-                />
-              </div>
-
-              <div
-                style={getRevealStyle(5)}
-                className="grid grid-cols-1 sm:grid-cols-2 items-center gap-4 pt-2"
-              >
-                <div className="flex flex-col">
-                  <div className="flex items-baseline flex-wrap">
-                    <span className="text-4xl md:text-5xl font-semibold text-gray-900">
-                      ₹<AnimatedNumber value={currentPrice} />
+            <h2 className="md:text-5xl sm:text-4xl text-3xl font-semibold text-gray-900 mb-4 leading-[120%]">
+              <span className="inline-flex flex-wrap justify-center gap-x-3">
+                {headingWords.map((word, idx) => (
+                  <span key={word} className="inline-block overflow-hidden">
+                    <span
+                      style={{
+                        display: 'inline-block',
+                        transform: visible ? 'translateY(0)' : 'translateY(110%)',
+                        opacity: visible ? 1 : 0,
+                        transition: `transform 0.55s cubic-bezier(0.22,1,0.36,1) ${250 + idx * 120}ms, opacity 0.45s ease ${250 + idx * 120}ms`,
+                      }}
+                    >
+                      {word}
                     </span>
-                    {originalPrice !== null && (
-                      <span className="text-xl text-gray-500 line-through ml-2.5 font-semibold">
-                        ₹<AnimatedNumber value={originalPrice} />
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-xs font-medium text-gray-600 mt-1">
-                    {!isPro
-                      ? 'Free plan · Roadmap without gamification & videos'
-                      : isYearly
-                        ? 'Rs / year · Full Pro access'
-                        : 'Rs / month · Full Pro access'}
                   </span>
+                ))}
+              </span>
+            </h2>
+
+            <p style={getRevealStyle(1)} className="text-lg md:text-xl text-gray-700">
+              Unlock dental simulations, guided roadmaps, and clinical learning videos.
+            </p>
+          </div>
+        </div>
+
+        <div className="relative z-10 px-2 md:px-4">
+          <div className="max-w-6xl mx-auto">
+            <div className="grid sm:grid-cols-2 md:gap-12 gap-8 items-center">
+              <div>
+                <h3 style={getRevealStyle(2)} className="text-3xl font-medium text-gray-900 mb-5">
+                  What&apos;s inside
+                </h3>
+
+                <div className="space-y-4">
+                  {featuresList.map((feature, index) => (
+                    <div
+                      key={feature.label}
+                      style={getRevealStyle(3 + index, 80)}
+                      className="flex items-center"
+                    >
+                      {feature.included ? (
+                        <div className="w-6 h-6 shrink-0 bg-blue-500 shadow-md shadow-blue-500/40 rounded-full flex items-center justify-center mr-3">
+                          <svg
+                            width="14"
+                            height="14"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.4"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            className="text-white"
+                          >
+                            <path d="M18 6 7 17l-5-5" />
+                            <path d="m22 10-7.5 7.5L13 16" />
+                          </svg>
+                        </div>
+                      ) : (
+                        <div className="w-6 h-6 shrink-0 bg-neutral-200 rounded-full flex items-center justify-center mr-3">
+                          <svg
+                            width="12"
+                            height="12"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.5"
+                            strokeLinecap="round"
+                            className="text-neutral-500"
+                          >
+                            <path d="M18 6 6 18M6 6l12 12" />
+                          </svg>
+                        </div>
+                      )}
+                      <span className={feature.included ? 'text-gray-800 font-medium' : 'text-gray-500 line-through'}>
+                        {feature.label}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-7 bg-white/75 backdrop-blur-xl rounded-2xl border border-white/90 shadow-[0_12px_40px_rgba(15,23,42,0.08)] p-6 md:p-8">
+                <div style={getRevealStyle(3)}>
+                  <h4 className="font-semibold text-gray-900 mb-1">Choose your plan</h4>
+                  <p className="text-sm text-gray-600 mb-2">
+                    Start with 1–2 free simulations or unlock full Pro access
+                  </p>
+                  <PricingSwitch
+                    button1="Free"
+                    button2="Pro"
+                    selectedIndex={isPro ? 1 : 0}
+                    onSwitch={(val) => setIsPro(val === '1')}
+                  />
                 </div>
 
-                <button
-                  type="button"
-                  className="text-white text-lg sm:text-xl font-semibold h-12 sm:h-16 w-full rounded-full border-4 shadow-sm shadow-blue-600 border-blue-600 bg-gradient-to-t from-blue-600 via-blue-500 to-blue-600 hover:brightness-105 transition-all"
+                <div style={getRevealStyle(4)} className={!isPro ? 'opacity-50 transition-opacity duration-200' : 'transition-opacity duration-200'}>
+                  <h4 className="font-semibold text-gray-900 mb-1">Billing duration</h4>
+                  <p className="text-sm text-gray-600 mb-2">
+                    Save ₹1,000 when choosing the Yearly plan
+                  </p>
+                  <PricingSwitch
+                    button1="1 Month"
+                    button2="Yearly"
+                    selectedIndex={isYearly ? 1 : 0}
+                    onSwitch={(val) => {
+                      setIsPro(true);
+                      setIsYearly(val === '1');
+                    }}
+                  />
+                </div>
+
+                <div
+                  style={getRevealStyle(5)}
+                  className="grid grid-cols-1 sm:grid-cols-2 items-center gap-4 pt-2"
                 >
-                  {isPro ? 'Purchase' : 'Get Started'}
-                </button>
+                  <div className="flex flex-col">
+                    <div className="flex items-baseline flex-wrap">
+                      <span className="text-4xl md:text-5xl font-semibold text-gray-900">
+                        ₹<AnimatedNumber value={currentPrice} />
+                      </span>
+                      {originalPrice !== null && (
+                        <span className="text-xl text-gray-500 line-through ml-2.5 font-semibold">
+                          ₹<AnimatedNumber value={originalPrice} />
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-xs font-medium text-gray-600 mt-1">
+                      {!isPro
+                        ? 'Free plan · Roadmap without gamification & videos'
+                        : isYearly
+                          ? 'Rs / year · Full Pro access'
+                          : 'Rs / month · Full Pro access'}
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="text-white text-lg sm:text-xl font-semibold h-12 sm:h-16 w-full rounded-full border-4 shadow-sm shadow-blue-600 border-blue-600 bg-gradient-to-t from-blue-600 via-blue-500 to-blue-600 hover:brightness-105 transition-all"
+                  >
+                    {isPro ? 'Purchase' : 'Get Started'}
+                  </button>
+                </div>
               </div>
             </div>
           </div>
         </div>
-      </div>
       </div>
     </section>
   );
@@ -2034,10 +2166,10 @@ function LandingPage({ onLogin }: { onLogin: () => void }) {
                       : undefined
                   }
                   className={`absolute inset-0 p-4 md:p-6 flex items-center justify-center ${isActive
-                      ? 'z-20'
-                      : isPrev
-                        ? 'z-10 opacity-0 scale-95 transition-all duration-300'
-                        : 'z-0 opacity-0 pointer-events-none'
+                    ? 'z-20'
+                    : isPrev
+                      ? 'z-10 opacity-0 scale-95 transition-all duration-300'
+                      : 'z-0 opacity-0 pointer-events-none'
                     }`}
                 >
                   <img
@@ -2083,8 +2215,8 @@ function LandingPage({ onLogin }: { onLogin: () => void }) {
                       )
                     }
                     className={`flex-1 min-w-[calc(50%-4px)] md:min-w-0 rounded-xl md:rounded-2xl p-3 md:p-5 flex flex-col justify-between text-left transition-all duration-300 border ${isActive
-                        ? 'bg-white border-white shadow-[0_6px_20px_rgba(15,23,42,0.08)]'
-                        : 'bg-white/35 backdrop-blur-xl border-white/60 hover:bg-white/55'
+                      ? 'bg-white border-white shadow-[0_6px_20px_rgba(15,23,42,0.08)]'
+                      : 'bg-white/35 backdrop-blur-xl border-white/60 hover:bg-white/55'
                       }`}
                   >
                     <h3
