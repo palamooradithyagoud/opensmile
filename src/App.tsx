@@ -704,12 +704,26 @@ const roadmapStages: RoadmapStage[] = [
   },
 ];
 
-function DentalRoadmap({ resetSignal = 0 }: { resetSignal?: number }) {
+function DentalRoadmap({
+  resetSignal = 0,
+  onFullscreenViewChange,
+}: {
+  resetSignal?: number;
+  onFullscreenViewChange?: (active: boolean) => void;
+}) {
   const [completedTopics, setCompletedTopics] = useState<string[]>([]);
   const [activeUnit, setActiveUnit] = useState<{ unitId: number; focusedTopic?: string } | null>(null);
   const [learningSession, setLearningSession] = useState<LearningSession | null>(null);
   const [activeGame, setActiveGame] = useState<string | null>(null);
   const [comingSoonPractice, setComingSoonPractice] = useState<{ label: string; unitId: number } | null>(null);
+
+  useEffect(() => {
+    onFullscreenViewChange?.(Boolean(learningSession));
+  }, [learningSession, onFullscreenViewChange]);
+
+  useEffect(() => {
+    return () => onFullscreenViewChange?.(false);
+  }, [onFullscreenViewChange]);
 
   useEffect(() => {
     if (resetSignal > 0) {
@@ -2438,6 +2452,7 @@ export function App() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [portalTab, setPortalTab] = useState('Home');
   const [roadmapResetKey, setRoadmapResetKey] = useState(0);
+  const [hidePortalNavbar, setHidePortalNavbar] = useState(false);
   const handleSplashComplete = useCallback(() => setShowSplash(false), []);
 
   return (
@@ -2445,21 +2460,29 @@ export function App() {
       {showSplash && <SplashScreen onComplete={handleSplashComplete} />}
       {isLoggedIn ? (
         <div className="min-h-screen bg-white">
-          <OpenSmilePillNavbar
-            activeTab={portalTab}
-            onSelectTab={(label) => {
-              if (label === 'Roadmaps' && portalTab === 'Roadmaps') {
-                setRoadmapResetKey((k) => k + 1);
-              }
-              setPortalTab(label);
-            }}
-            onSignOut={() => {
-              setIsLoggedIn(false);
-              setPortalTab('Home');
-              window.scrollTo({ top: 0 });
-            }}
-          />
-          {portalTab === 'Roadmaps' && <DentalRoadmap resetSignal={roadmapResetKey} />}
+          {!hidePortalNavbar && (
+            <OpenSmilePillNavbar
+              activeTab={portalTab}
+              onSelectTab={(label) => {
+                if (label === 'Roadmaps' && portalTab === 'Roadmaps') {
+                  setRoadmapResetKey((k) => k + 1);
+                }
+                setPortalTab(label);
+              }}
+              onSignOut={() => {
+                setIsLoggedIn(false);
+                setPortalTab('Home');
+                setHidePortalNavbar(false);
+                window.scrollTo({ top: 0 });
+              }}
+            />
+          )}
+          {portalTab === 'Roadmaps' && (
+            <DentalRoadmap
+              resetSignal={roadmapResetKey}
+              onFullscreenViewChange={setHidePortalNavbar}
+            />
+          )}
         </div>
       ) : (
         <LandingPage

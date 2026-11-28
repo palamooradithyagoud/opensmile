@@ -1,4 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import MuxPlayer from '@mux/mux-player-react';
+import {
+  MUX_ENV_KEY,
+  getLessonPlaybackId,
+  saveLessonPlaybackId,
+} from '../config/mux';
 import { DentalAnatomyAnimation } from './DentalAnatomyAnimation';
 import { DentalMaterialsAnimation } from './DentalMaterialsAnimation';
 
@@ -418,15 +424,25 @@ function LessonVideoPlayer({
   const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [currentSec, setCurrentSec] = useState<number>(0);
 
-  // Reset player state cleanly when switching lessons
+  const [playbackId, setPlaybackId] = useState<string | undefined>(() =>
+    getLessonPlaybackId(unitNumber, lessonNumber),
+  );
+  const [showMuxForm, setShowMuxForm] = useState(false);
+  const [muxInput, setMuxInput] = useState('');
+
+  // Reset player & resolve Mux Playback ID cleanly when switching lessons
   useEffect(() => {
     setIsPlaying(false);
     setCurrentSec(0);
+    const resolved = getLessonPlaybackId(unitNumber, lessonNumber);
+    setPlaybackId(resolved);
+    setMuxInput(resolved ?? '');
+    setShowMuxForm(false);
   }, [unitNumber, lessonNumber, title]);
 
   // Simulate lecture timeline playback when preview shell is active
   useEffect(() => {
-    if (!isPlaying || videoUrl) return;
+    if (!isPlaying || videoUrl || playbackId) return;
     const interval = window.setInterval(() => {
       setCurrentSec((prev) => {
         const next = prev + playbackRate;
@@ -438,7 +454,7 @@ function LessonVideoPlayer({
       });
     }, 1000);
     return () => window.clearInterval(interval);
-  }, [isPlaying, playbackRate, totalSec, videoUrl]);
+  }, [isPlaying, playbackRate, totalSec, videoUrl, playbackId]);
 
   const progressPct = totalSec > 0 ? Math.min(100, (currentSec / totalSec) * 100) : 0;
 
@@ -462,6 +478,85 @@ function LessonVideoPlayer({
     }
   };
 
+  const handleSaveMuxId = (rawVal: string) => {
+    const clean = saveLessonPlaybackId(unitNumber, lessonNumber, rawVal);
+    setPlaybackId(clean || undefined);
+    setMuxInput(clean);
+    setShowMuxForm(false);
+  };
+
+  if (playbackId) {
+    return (
+      <div className="mt-6 space-y-2">
+        <div
+          ref={playerRef}
+          className="rounded-2xl overflow-hidden bg-[#12151c] border border-neutral-800 shadow-[0_14px_36px_rgba(15,23,42,0.14)]"
+        >
+          <MuxPlayer
+            playbackId={playbackId}
+            envKey={MUX_ENV_KEY}
+            streamType="on-demand"
+            accentColor="#2563EB"
+            primaryColor="#FFFFFF"
+            secondaryColor="#12151c"
+            metadata={{
+              video_id: `unit-${unitNumber}-lesson-${lessonNumber}`,
+              video_title: `${unitNumber}.${lessonNumber} ${title}`,
+              viewer_user_id: 'opensmile-learner',
+            }}
+            style={{ aspectRatio: '16 / 9', width: '100%', display: 'block' }}
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-neutral-500">
+          <span>
+            Mux Stream · Playback ID <code className="text-neutral-700 font-semibold">{playbackId}</code>
+          </span>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setShowMuxForm((s) => !s)}
+              className="font-semibold text-blue-700 hover:underline"
+            >
+              {showMuxForm ? 'Cancel' : 'Change Playback ID'}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSaveMuxId('')}
+              className="font-semibold text-neutral-500 hover:text-red-600"
+            >
+              Remove
+            </button>
+          </div>
+        </div>
+
+        {showMuxForm && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSaveMuxId(muxInput);
+            }}
+            className="flex flex-wrap items-center gap-2 rounded-xl border border-neutral-200 bg-neutral-50 p-2.5"
+          >
+            <input
+              type="text"
+              value={muxInput}
+              onChange={(e) => setMuxInput(e.target.value)}
+              placeholder="Paste Mux Playback ID or stream.mux.com URL..."
+              className="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg border border-neutral-300 bg-white text-xs text-neutral-900 focus:outline-none focus:border-blue-500"
+            />
+            <button
+              type="submit"
+              className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-xs font-semibold text-white transition-colors"
+            >
+              Update Mux Stream
+            </button>
+          </form>
+        )}
+      </div>
+    );
+  }
+
   if (videoUrl) {
     return (
       <div
@@ -476,168 +571,205 @@ function LessonVideoPlayer({
   }
 
   return (
-    <div
-      ref={playerRef}
-      className="mt-6 rounded-2xl overflow-hidden bg-[#12151c] border border-neutral-800 shadow-[0_14px_36px_rgba(15,23,42,0.14)] select-none"
-    >
-      {/* 16:9 Stage */}
+    <div className="mt-6 space-y-2.5">
       <div
-        onClick={() => setIsPlaying((p) => !p)}
-        className="relative aspect-video w-full flex flex-col justify-between p-4 sm:p-6 text-white cursor-pointer"
+        ref={playerRef}
+        className="rounded-2xl overflow-hidden bg-[#12151c] border border-neutral-800 shadow-[0_14px_36px_rgba(15,23,42,0.14)] select-none"
       >
-        {/* Top Metadata Strip */}
-        <div className="flex items-center justify-between gap-2 text-[11px] font-medium tracking-wider text-neutral-400">
-          <span className="uppercase">
-            UNIT {unitNumber} · LESSON {unitNumber}.{lessonNumber}
-          </span>
-          <span className="text-neutral-400">opensmile.edu</span>
-        </div>
-
-        {/* Center Play Trigger */}
-        <div className="flex flex-col items-center justify-center text-center px-4 my-auto">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setIsPlaying((p) => !p);
-            }}
-            aria-label={isPlaying ? 'Pause video lecture' : 'Play video lecture'}
-            className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-white text-neutral-950 flex items-center justify-center shadow-lg hover:scale-105 transition-transform"
-          >
-            {isPlaying ? (
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                <rect x="6" y="4" width="4" height="16" rx="1" />
-                <rect x="14" y="4" width="4" height="16" rx="1" />
-              </svg>
-            ) : (
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" className="ml-0.5">
-                <path d="M8 5.5v13l11-6.5z" />
-              </svg>
-            )}
-          </button>
-
-          <p className="mt-3.5 text-sm sm:text-base font-semibold text-white tracking-tight max-w-md">
-            {title}
-          </p>
-          <p className="mt-1 text-xs text-neutral-400">
-            {isPlaying
-              ? 'Playing lecture preview — read full notes below'
-              : 'Lecture video player ready · Add your video clip when available'}
-          </p>
-        </div>
-
-        {/* Bottom Caption Placeholder Bar (shown if CC active) */}
-        <div className="min-h-[24px] flex items-center justify-center">
-          {showCaptions && (
-            <span className="px-3 py-1 rounded-md bg-black/75 border border-white/15 text-[11px] text-neutral-200">
-              CC: {title} — OpenSmile BDS Curriculum Notes
+        {/* 16:9 Stage */}
+        <div
+          onClick={() => setIsPlaying((p) => !p)}
+          className="relative aspect-video w-full flex flex-col justify-between p-4 sm:p-6 text-white cursor-pointer"
+        >
+          {/* Top Metadata Strip */}
+          <div className="flex items-center justify-between gap-2 text-[11px] font-medium tracking-wider text-neutral-400">
+            <span className="uppercase">
+              UNIT {unitNumber} · LESSON {unitNumber}.{lessonNumber}
             </span>
-          )}
-        </div>
-      </div>
-
-      {/* Interactive Player Controls */}
-      <div className="px-4 py-3 bg-[#0b0d12] border-t border-white/10 space-y-2">
-        {/* Progress Scrubber */}
-        <div className="relative flex items-center h-3 group">
-          <div className="w-full h-1.5 rounded-full bg-white/15 overflow-hidden">
-            <div
-              style={{ width: `${progressPct}%` }}
-              className="h-full bg-blue-600 transition-all duration-200"
-            />
+            <span className="inline-flex items-center gap-1.5 text-neutral-300">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+              Mux Connected
+            </span>
           </div>
-          <input
-            type="range"
-            min={0}
-            max={totalSec}
-            value={Math.floor(currentSec)}
-            onChange={(e) => setCurrentSec(Number(e.target.value))}
-            aria-label="Seek video timeline"
-            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-          />
-        </div>
 
-        {/* Transport & Options Row */}
-        <div className="flex items-center justify-between gap-2 text-xs text-neutral-300">
-          <div className="flex items-center gap-3">
+          {/* Center Play Trigger */}
+          <div className="flex flex-col items-center justify-center text-center px-4 my-auto">
             <button
               type="button"
-              onClick={() => setIsPlaying((p) => !p)}
-              aria-label={isPlaying ? 'Pause' : 'Play'}
-              className="p-1 rounded hover:bg-white/10 text-white transition-colors"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsPlaying((p) => !p);
+              }}
+              aria-label={isPlaying ? 'Pause video lecture' : 'Play video lecture'}
+              className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-white text-neutral-950 flex items-center justify-center shadow-lg hover:scale-105 transition-transform"
             >
               {isPlaying ? (
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
                   <rect x="6" y="4" width="4" height="16" rx="1" />
                   <rect x="14" y="4" width="4" height="16" rx="1" />
                 </svg>
               ) : (
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" className="ml-0.5">
                   <path d="M8 5.5v13l11-6.5z" />
                 </svg>
               )}
             </button>
 
-            <button
-              type="button"
-              onClick={() => setIsMuted((m) => !m)}
-              aria-label={isMuted ? 'Unmute' : 'Mute'}
-              className="p-1 rounded hover:bg-white/10 text-neutral-300 hover:text-white transition-colors"
-            >
-              {isMuted ? (
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M11 5 6 9H2v6h4l5 4V5z" />
-                  <line x1="22" y1="9" x2="16" y2="15" />
-                  <line x1="16" y1="9" x2="22" y2="15" />
-                </svg>
-              ) : (
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M11 5 6 9H2v6h4l5 4V5z" />
-                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-                  <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-                </svg>
-              )}
-            </button>
-
-            <span className="tabular-nums text-[11px] text-neutral-400">
-              {formatSeconds(currentSec)} / {formatSeconds(totalSec)}
-            </span>
+            <p className="mt-3.5 text-sm sm:text-base font-semibold text-white tracking-tight max-w-md">
+              {title}
+            </p>
+            <p className="mt-1 text-xs text-neutral-400">
+              {isPlaying
+                ? 'Playing preview timeline — attach your Mux Playback ID below'
+                : 'Mux Player ready · Attach uploaded video Playback ID'}
+            </p>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={cycleRate}
-              className="px-2 py-0.5 rounded border border-white/15 bg-white/5 hover:bg-white/15 text-[11px] font-semibold text-neutral-200 tabular-nums transition-colors"
-            >
-              {playbackRate}x
-            </button>
+          {/* Bottom Caption Placeholder Bar (shown if CC active) */}
+          <div className="min-h-[24px] flex items-center justify-center">
+            {showCaptions && (
+              <span className="px-3 py-1 rounded-md bg-black/75 border border-white/15 text-[11px] text-neutral-200">
+                CC: {title} — OpenSmile BDS Curriculum Notes
+              </span>
+            )}
+          </div>
+        </div>
 
-            <button
-              type="button"
-              onClick={() => setShowCaptions((c) => !c)}
-              className={`px-2 py-0.5 rounded border text-[11px] font-semibold transition-colors ${
-                showCaptions
-                  ? 'border-blue-500 bg-blue-600 text-white'
-                  : 'border-white/15 bg-white/5 hover:bg-white/15 text-neutral-300'
-              }`}
-            >
-              CC
-            </button>
+        {/* Interactive Player Controls */}
+        <div className="px-4 py-3 bg-[#0b0d12] border-t border-white/10 space-y-2">
+          {/* Progress Scrubber */}
+          <div className="relative flex items-center h-3 group">
+            <div className="w-full h-1.5 rounded-full bg-white/15 overflow-hidden">
+              <div
+                style={{ width: `${progressPct}%` }}
+                className="h-full bg-blue-600 transition-all duration-200"
+              />
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={totalSec}
+              value={Math.floor(currentSec)}
+              onChange={(e) => setCurrentSec(Number(e.target.value))}
+              aria-label="Seek video timeline"
+              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+            />
+          </div>
 
-            <button
-              type="button"
-              onClick={toggleFullscreen}
-              aria-label="Toggle fullscreen"
-              className="p-1 rounded hover:bg-white/10 text-neutral-300 hover:text-white transition-colors"
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
-              </svg>
-            </button>
+          {/* Transport & Options Row */}
+          <div className="flex items-center justify-between gap-2 text-xs text-neutral-300">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setIsPlaying((p) => !p)}
+                aria-label={isPlaying ? 'Pause' : 'Play'}
+                className="p-1 rounded hover:bg-white/10 text-white transition-colors"
+              >
+                {isPlaying ? (
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+                    <rect x="6" y="4" width="4" height="16" rx="1" />
+                    <rect x="14" y="4" width="4" height="16" rx="1" />
+                  </svg>
+                ) : (
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M8 5.5v13l11-6.5z" />
+                  </svg>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsMuted((m) => !m)}
+                aria-label={isMuted ? 'Unmute' : 'Mute'}
+                className="p-1 rounded hover:bg-white/10 text-neutral-300 hover:text-white transition-colors"
+              >
+                {isMuted ? (
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M11 5 6 9H2v6h4l5 4V5z" />
+                    <line x1="22" y1="9" x2="16" y2="15" />
+                    <line x1="16" y1="9" x2="22" y2="15" />
+                  </svg>
+                ) : (
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M11 5 6 9H2v6h4l5 4V5z" />
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                  </svg>
+                )}
+              </button>
+
+              <span className="tabular-nums text-[11px] text-neutral-400">
+                {formatSeconds(currentSec)} / {formatSeconds(totalSec)}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowMuxForm((s) => !s)}
+                className="px-2.5 py-0.5 rounded border border-blue-500/40 bg-blue-600/20 hover:bg-blue-600/35 text-[11px] font-semibold text-blue-300 transition-colors"
+              >
+                + Mux Video ID
+              </button>
+
+              <button
+                type="button"
+                onClick={cycleRate}
+                className="px-2 py-0.5 rounded border border-white/15 bg-white/5 hover:bg-white/15 text-[11px] font-semibold text-neutral-200 tabular-nums transition-colors"
+              >
+                {playbackRate}x
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowCaptions((c) => !c)}
+                className={`px-2 py-0.5 rounded border text-[11px] font-semibold transition-colors ${
+                  showCaptions
+                    ? 'border-blue-500 bg-blue-600 text-white'
+                    : 'border-white/15 bg-white/5 hover:bg-white/15 text-neutral-300'
+                }`}
+              >
+                CC
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleFullscreen}
+                aria-label="Toggle fullscreen"
+                className="p-1 rounded hover:bg-white/10 text-neutral-300 hover:text-white transition-colors"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
+                </svg>
+              </button>
+            </div>
           </div>
         </div>
       </div>
+
+      {showMuxForm && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleSaveMuxId(muxInput);
+          }}
+          className="flex flex-wrap items-center gap-2 rounded-xl border border-neutral-200 bg-neutral-50 p-3"
+        >
+          <input
+            type="text"
+            value={muxInput}
+            onChange={(e) => setMuxInput(e.target.value)}
+            placeholder={`Paste Mux Playback ID for Lesson ${unitNumber}.${lessonNumber} (or stream.mux.com URL)`}
+            className="flex-1 min-w-[220px] px-3 py-1.5 rounded-lg border border-neutral-300 bg-white text-xs text-neutral-900 focus:outline-none focus:border-blue-500"
+          />
+          <button
+            type="submit"
+            className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-xs font-semibold text-white transition-colors"
+          >
+            Load Mux Player
+          </button>
+        </form>
+      )}
     </div>
   );
 }
@@ -711,7 +843,7 @@ export function ChapterLearningView({
 
   return (
     <div
-      className="min-h-screen w-full pt-24 pb-20 px-4 md:px-8"
+      className="min-h-screen w-full pt-8 sm:pt-10 pb-20 px-4 md:px-8"
       style={{
         backgroundColor: '#fafafa',
         backgroundImage: 'radial-gradient(#d4d4d8 1px, transparent 1px)',
@@ -720,7 +852,7 @@ export function ChapterLearningView({
     >
       <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-[252px_minmax(0,1fr)] gap-6 lg:gap-8 items-start">
         {/* Left Sidebar: Chapter Overview + Numbered Lessons */}
-        <aside className="rounded-2xl bg-white border border-neutral-200/90 shadow-[0_8px_30px_rgba(15,23,42,0.06)] p-4 lg:sticky lg:top-24">
+        <aside className="rounded-2xl bg-white border border-neutral-200/90 shadow-[0_8px_30px_rgba(15,23,42,0.06)] p-4 lg:sticky lg:top-8">
           <div className="flex items-start gap-2.5 pb-3.5">
             <span
               className={`w-6 h-6 shrink-0 rounded-full ${numBg} text-white text-xs font-bold flex items-center justify-center mt-0.5`}
