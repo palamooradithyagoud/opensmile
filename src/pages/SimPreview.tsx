@@ -44,6 +44,7 @@ export function SimPreview({ embedded = false }: SimPreviewProps) {
   const hoveredLayer = useSimStore((s) => s.hoveredLayer);
   const cariesRemainingPct = useSimStore((s) => s.cariesRemainingPct);
   const bleedingOpacity = useSimStore((s) => s.bleedingOpacity);
+  const gumBleedingOpacity = useSimStore((s) => s.gumBleedingOpacity);
   const pusOpacity = useSimStore((s) => s.pusOpacity);
   const hasPusAbscess = useSimStore((s) => s.hasPusAbscess);
   const isFlinching = useSimStore((s) => s.isFlinching);
@@ -144,7 +145,7 @@ export function SimPreview({ embedded = false }: SimPreviewProps) {
           <div className="text-center px-2">
             <div className="text-[10px] uppercase tracking-wider text-slate-400">Bleeding</div>
             <div className="text-xs font-semibold tabular-nums text-rose-400">
-              {Math.round(bleedingOpacity * 100)}%
+              {Math.round(Math.max(bleedingOpacity, gumBleedingOpacity) * 100)}%
             </div>
           </div>
           <div className="text-center px-2">

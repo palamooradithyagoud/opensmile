@@ -41,6 +41,15 @@ export interface SimErrorMarker {
   severity: ErrorSeverity;
 }
 
+export interface BleedSite {
+  id: string;
+  position: [number, number, number];
+  normal: [number, number, number];
+  dripPoints: [number, number, number][];
+  intensity: number;
+  rotation: number;
+}
+
 export interface SimErrorLog {
   id: string;
   code: string;
@@ -57,12 +66,15 @@ export interface SimState {
   hoveredLayer: ToothLayer;
   tremorIndex: number;
   bleedingOpacity: number;
+  gumBleedingOpacity: number;
   pusOpacity: number;
   hasPusAbscess: boolean;
   isFlinching: boolean;
   cariesRemainingPct: number;
   errorMarkers: SimErrorMarker[];
   errorLogs: SimErrorLog[];
+  toothBleedSites: BleedSite[];
+  gumBleedSites: BleedSite[];
   resetCounter: number;
 
   // Anesthesia workflow state
@@ -85,7 +97,26 @@ export interface SimState {
   setDrilling: (drilling: boolean) => void;
   updateRaycastMetrics: (depthMm: number, layer: ToothLayer, cursorDelta: number) => void;
   erodeCaries: (pctRemoved: number) => void;
-  applySuction: (deltaSec: number) => void;
+  applySuction: (deltaSec: number, area?: 'tooth' | 'gum') => void;
+  triggerGumTrauma: (
+    deltaSec: number,
+    tool: 'diamond_bur' | 'excavator',
+    point: [number, number, number],
+    normal: [number, number, number],
+    dripPoints?: [number, number, number][],
+  ) => void;
+  addToothBleedSite: (
+    point: [number, number, number],
+    normal: [number, number, number],
+    dripPoints?: [number, number, number][],
+  ) => void;
+  triggerToothTrauma: (
+    deltaSec: number,
+    tool: 'diamond_bur' | 'excavator',
+    point: [number, number, number],
+    normal: [number, number, number],
+    dripPoints?: [number, number, number][],
+  ) => void;
   drawAnesthesia: (deltaSec: number) => void;
   injectAnesthesia: (deltaSec: number) => void;
   tickOperationAnesthesia: (deltaSec: number) => void;
@@ -108,6 +139,43 @@ export interface SimState {
 let flinchTimeoutId: ReturnType<typeof setTimeout> | null = null;
 let anesthesiaIntervalId: ReturnType<typeof setInterval> | null = null;
 let lastPrematurePainLogTime = 0;
+let lastGumTraumaLogTime = 0;
+
+function upsertBleedSite(
+  sites: BleedSite[],
+  point: [number, number, number],
+  normal: [number, number, number],
+  dripPoints: [number, number, number][],
+  intensityStep: number,
+  maxSites: number,
+): BleedSite[] {
+  const existingIdx = sites.findIndex(
+    (s) =>
+      Math.hypot(
+        s.position[0] - point[0],
+        s.position[1] - point[1],
+        s.position[2] - point[2],
+      ) < 0.06,
+  );
+  if (existingIdx >= 0) {
+    const existing = sites[existingIdx];
+    const updated: BleedSite = {
+      ...existing,
+      dripPoints: existing.dripPoints.length >= 2 ? existing.dripPoints : dripPoints,
+      intensity: Math.min(1, Number((existing.intensity + intensityStep).toFixed(3))),
+    };
+    return sites.map((s, idx) => (idx === existingIdx ? updated : s));
+  }
+  const nextSite: BleedSite = {
+    id: `bleed-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    position: point,
+    normal,
+    dripPoints,
+    intensity: Math.min(1, Math.max(0.28, intensityStep)),
+    rotation: ((sites.length * 1.37 + Math.abs(point[0] * 17 + point[1] * 23)) % (Math.PI * 2)),
+  };
+  return [...sites.slice(-(maxSites - 1)), nextSite];
+}
 
 function scheduleFlinchReset() {
   if (flinchTimeoutId) clearTimeout(flinchTimeoutId);
@@ -205,12 +273,15 @@ export const useSimStore = create<SimState>((set) => ({
   hoveredLayer: 'none',
   tremorIndex: 0,
   bleedingOpacity: 0,
+  gumBleedingOpacity: 0,
   pusOpacity: 0,
   hasPusAbscess: false,
   isFlinching: false,
   cariesRemainingPct: 100,
   errorMarkers: [],
   errorLogs: [],
+  toothBleedSites: [],
+  gumBleedSites: [],
   resetCounter: 0,
 
   hasAnesthesiaBottle: false,
@@ -285,11 +356,111 @@ export const useSimStore = create<SimState>((set) => ({
       cariesRemainingPct: Math.max(0, Number((state.cariesRemainingPct - pctRemoved).toFixed(1))),
     })),
 
-  applySuction: (deltaSec) =>
+  applySuction: (deltaSec, area) =>
+    set((state) => {
+      const toothRate = area === 'gum' ? 0.35 : 0.95;
+      const gumRate = area === 'gum' ? 0.95 : 0.35;
+      const nextToothBleed = Math.max(
+        0,
+        Number((state.bleedingOpacity - deltaSec * toothRate).toFixed(3)),
+      );
+      const nextGumBleed = Math.max(
+        0,
+        Number((state.gumBleedingOpacity - deltaSec * gumRate).toFixed(3)),
+      );
+      const nextPus = Math.max(0, Number((state.pusOpacity - deltaSec * 0.85).toFixed(3)));
+      const clearedGumNotice =
+        nextGumBleed <= 0.02 && state.anesthesiaNotice?.startsWith('Gingival')
+          ? null
+          : state.anesthesiaNotice;
+
+      return {
+        bleedingOpacity: nextToothBleed <= 0.015 ? 0 : nextToothBleed,
+        gumBleedingOpacity: nextGumBleed <= 0.015 ? 0 : nextGumBleed,
+        pusOpacity: nextPus <= 0.015 ? 0 : nextPus,
+        toothBleedSites: nextToothBleed <= 0.015 ? [] : state.toothBleedSites,
+        gumBleedSites: nextGumBleed <= 0.015 ? [] : state.gumBleedSites,
+        anesthesiaNotice: clearedGumNotice,
+      };
+    }),
+
+  triggerGumTrauma: (deltaSec, tool, point, normal, dripPoints = []) =>
+    set((state) => {
+      const rate = tool === 'diamond_bur' ? 0.56 : 0.38;
+      const nextGumOpacity = Math.min(
+        1,
+        Number((state.gumBleedingOpacity + deltaSec * rate).toFixed(3)),
+      );
+      const nextSites = upsertBleedSite(
+        state.gumBleedSites,
+        point,
+        normal,
+        dripPoints,
+        deltaSec * 1.15,
+        8,
+      );
+
+      const isNumb =
+        state.patientStatus === 'anesthetized' && state.anesthesiaOnsetRemainingSec <= 0;
+      const shouldFlinch = state.patientStatus !== 'coma' && !isNumb;
+      if (shouldFlinch) {
+        scheduleFlinchReset();
+      }
+
+      const now = Date.now();
+      let nextLogs = state.errorLogs;
+      if (now - lastGumTraumaLogTime > 2500) {
+        lastGumTraumaLogTime = now;
+        const toolName = tool === 'diamond_bur' ? 'Diamond Bur' : 'Excavator';
+        nextLogs = [
+          ...state.errorLogs,
+          {
+            id: `GUM_TRAUMA-${now}`,
+            code: 'GUM_TRAUMA',
+            message: `Gingival bleeding caused by ${toolName} on front gum — apply Suction.`,
+            penalty: 10,
+            severity: 'warn',
+            timestamp: now,
+          },
+        ];
+      }
+
+      return {
+        gumBleedingOpacity: nextGumOpacity,
+        gumBleedSites: nextSites,
+        isFlinching: shouldFlinch ? true : state.isFlinching,
+        anesthesiaNotice:
+          state.patientStatus === 'coma'
+            ? state.anesthesiaNotice
+            : shouldFlinch
+              ? 'Gingival laceration & pain! Keep tool off the gum and use Suction.'
+              : 'Gingival bleeding! Keep tool off the pink gum and apply Suction to clear blood.',
+        errorLogs: nextLogs,
+      };
+    }),
+
+  addToothBleedSite: (point, normal, dripPoints = []) =>
     set((state) => ({
-      bleedingOpacity: Math.max(0, Number((state.bleedingOpacity - deltaSec).toFixed(3))),
-      pusOpacity: Math.max(0, Number((state.pusOpacity - deltaSec * 0.85).toFixed(3))),
+      toothBleedSites: upsertBleedSite(state.toothBleedSites, point, normal, dripPoints, 0.78, 6),
     })),
+
+  triggerToothTrauma: (deltaSec, tool, point, normal, dripPoints = []) =>
+    set((state) => {
+      const rate = tool === 'diamond_bur' ? 0.45 : 0.34;
+      const nextBleed = Math.min(1, Number((state.bleedingOpacity + deltaSec * rate).toFixed(3)));
+      const nextSites = upsertBleedSite(
+        state.toothBleedSites,
+        point,
+        normal,
+        dripPoints,
+        deltaSec * 1.15,
+        6,
+      );
+      return {
+        bleedingOpacity: nextBleed,
+        toothBleedSites: nextSites,
+      };
+    }),
 
   drawAnesthesia: (deltaSec) =>
     set((state) => {
@@ -549,7 +720,11 @@ export const useSimStore = create<SimState>((set) => ({
   },
 
   triggerBleeding: (opacity = 0.85) =>
-    set({ bleedingOpacity: Math.min(1, Math.max(0, opacity)) }),
+    set((state) => ({
+      bleedingOpacity: Math.min(1, Math.max(0, opacity)),
+      toothBleedSites:
+        opacity <= 0.01 ? [] : state.toothBleedSites,
+    })),
 
   triggerPusAbscess: () =>
     set((state) => ({
@@ -569,18 +744,22 @@ export const useSimStore = create<SimState>((set) => ({
     }
     stopAnesthesiaInterval();
     lastPrematurePainLogTime = 0;
+    lastGumTraumaLogTime = 0;
     set((state) => ({
       isDrilling: false,
       currentDepthMm: 0,
       hoveredLayer: 'none',
       tremorIndex: 0,
       bleedingOpacity: 0,
+      gumBleedingOpacity: 0,
       pusOpacity: 0,
       hasPusAbscess: false,
       isFlinching: false,
       cariesRemainingPct: 100,
       errorMarkers: [],
       errorLogs: [],
+      toothBleedSites: [],
+      gumBleedSites: [],
       bottleRemainingMl: 10.0,
       syringeDoseMl: 0.0,
       administeredDoseMl: 0.0,

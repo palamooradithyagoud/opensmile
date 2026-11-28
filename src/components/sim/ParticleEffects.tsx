@@ -36,6 +36,8 @@ export function ParticleEffects({ targetRef }: ParticleEffectsProps) {
   const activeTool = useSimStore((s) => s.activeTool);
   const hoveredLayer = useSimStore((s) => s.hoveredLayer);
   const pusOpacity = useSimStore((s) => s.pusOpacity);
+  const bleedingOpacity = useSimStore((s) => s.bleedingOpacity);
+  const gumBleedingOpacity = useSimStore((s) => s.gumBleedingOpacity);
   const syringeDoseMl = useSimStore((s) => s.syringeDoseMl);
 
   const pointsRef = useRef<THREE.Points>(null);
@@ -59,16 +61,28 @@ export function ParticleEffects({ targetRef }: ParticleEffectsProps) {
     const isSuctioning = isDrilling && activeTool === 'suction' && hoveredLayer !== 'none';
     const isInjecting =
       isDrilling && activeTool === 'syringe' && hoveredLayer === 'gum' && syringeDoseMl > 0.01;
+    const isGumTrauma =
+      isDrilling &&
+      (activeTool === 'diamond_bur' || activeTool === 'excavator') &&
+      hoveredLayer === 'gum';
     const isCutting =
       isDrilling &&
       (activeTool === 'diamond_bur' || activeTool === 'excavator') &&
       hoveredLayer !== 'none' &&
       hoveredLayer !== 'gum';
-    const emitting = isSuctioning || isCutting || isInjecting;
+    const emitting = isSuctioning || isCutting || isInjecting || isGumTrauma;
 
+    const hasBloodToSuck =
+      hoveredLayer === 'gum' ? gumBleedingOpacity > 0.05 : bleedingOpacity > 0.05 || gumBleedingOpacity > 0.08;
     const targetColor = isSuctioning
-      ? new THREE.Color(pusOpacity > 0.08 ? '#fde047' : '#bae6fd')
-      : getLayerColor(hoveredLayer, pusOpacity > 0.08);
+      ? new THREE.Color(
+          hasBloodToSuck ? '#b91c1c' : pusOpacity > 0.08 ? '#fde047' : '#bae6fd',
+        )
+      : isGumTrauma
+        ? new THREE.Color('#b91c1c')
+        : isCutting && (bleedingOpacity > 0.08 || hoveredLayer === 'pulp' || hoveredLayer === 'nerve')
+          ? new THREE.Color('#dc2626')
+          : getLayerColor(hoveredLayer, pusOpacity > 0.08);
     mat.color.lerp(targetColor, Math.min(1, delta * 14));
     mat.opacity = emitting ? 0.88 : Math.max(0, mat.opacity - delta * 3);
 
