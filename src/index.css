@@ -14,3 +14,18 @@
     -moz-osx-font-smoothing: grayscale;
   }
 }
+
+@keyframes popFromRightCorner {
+  0% {
+    opacity: 0;
+    transform: translate(24%, 18%) scale(0.45);
+  }
+  70% {
+    opacity: 1;
+    transform: translate(-1%, -0.5%) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+}

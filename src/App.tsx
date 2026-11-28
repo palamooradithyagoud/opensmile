@@ -2,8 +2,12 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 
 const HERO_IMAGE = '/hero-tooth.jpg';
 
-const SECTION2_IMAGE =
-  'https://images.higgs.ai/?default=1&output=webp&url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20260624_114219_414dfe80-f15c-4e25-bf52-b13721f4bd88.png&w=1280&q=85';
+const section2Images = [
+  { src: '/section2-card.png', alt: '3D dental education simulator' },
+  { src: '/sim-crown.png', alt: 'Dental crown simulation' },
+  { src: '/sim-whitening.png', alt: 'Teeth whitening simulation' },
+  { src: '/sim-implant.png', alt: 'Dental implant simulation' },
+];
 
 const SECTION3_IMG1 =
   'https://images.higgs.ai/?default=1&output=webp&url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20260624_115253_c19ab167-8dd5-48b4-967d-b9f0d9d6e8fb.png&w=1280&q=85';
@@ -11,8 +15,8 @@ const SECTION3_IMG1 =
 const SECTION3_IMG2 =
   'https://images.higgs.ai/?default=1&output=webp&url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20260624_115237_fc519057-6e87-4abf-999a-9610b8b085b4.png&w=1280&q=85';
 
-const SECTION3_BG =
-  'https://images.higgs.ai/?default=1&output=webp&url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20260624_114355_752ba9e6-0942-4abb-9047-5d9bb16632e9.png&w=1280&q=85';
+const SECTION3_BEFORE = '/section3-before.jpg';
+const SECTION3_AFTER = '/section3-after.jpg';
 
 const featureBars = ['Advanced Dentistry', 'High Quality Resources', 'Best Dental Simulators'];
 
@@ -298,9 +302,8 @@ function SplashScreen({ onComplete }: { onComplete: () => void }) {
 
   return (
     <div
-      className={`fixed inset-0 z-[100] bg-white flex items-end justify-start transition-opacity duration-700 ${
-        exiting ? 'opacity-0 pointer-events-none' : 'opacity-100'
-      }`}
+      className={`fixed inset-0 z-[100] bg-white flex items-end justify-start transition-opacity duration-700 ${exiting ? 'opacity-0 pointer-events-none' : 'opacity-100'
+        }`}
     >
       <span className="text-7xl md:text-9xl font-bold tabular-nums p-6 md:p-10 leading-none text-black">
         {count}
@@ -336,10 +339,10 @@ function Navbar() {
       <header className="fixed top-0 left-0 right-0 z-50 flex items-center justify-between px-4 md:px-6 py-2 md:py-3 bg-white/80 backdrop-blur-md">
         <a href="#home" onClick={(e) => { e.preventDefault(); scrollToSection('home'); }} className="flex flex-col text-black">
           <span className="text-xl md:text-2xl font-extrabold uppercase tracking-tight leading-none">
-            Dental
+            Open
           </span>
           <span className="text-xl md:text-2xl font-extrabold uppercase tracking-tight leading-none -mt-1.5 md:-mt-2">
-            Health
+            Smile
           </span>
           <span className="text-[8px] md:text-[9px] font-medium leading-none mt-1.5 md:mt-2">
             quality healthcare
@@ -364,17 +367,19 @@ function Navbar() {
 
         <button
           type="button"
-          className="hidden md:block px-6 py-2.5 bg-black text-white rounded-full text-sm font-semibold hover:bg-neutral-800 transition-colors duration-200"
+          className="hidden md:block relative overflow-hidden group px-6 py-2.5 bg-black text-white rounded-full text-sm font-semibold transition-colors duration-300"
         >
-          Login
+          <span className="absolute inset-0 bg-blue-500 translate-y-full group-hover:translate-y-0 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]" />
+          <span className="relative z-10">Login</span>
         </button>
 
         <div className="flex items-center gap-2 md:hidden">
           <button
             type="button"
-            className="px-4 py-2 bg-black text-white rounded-full text-xs font-semibold hover:bg-neutral-800 transition-colors duration-200"
+            className="relative overflow-hidden group px-4 py-2 bg-black text-white rounded-full text-xs font-semibold transition-colors duration-300"
           >
-            Login
+            <span className="absolute inset-0 bg-blue-500 translate-y-full group-hover:translate-y-0 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]" />
+            <span className="relative z-10">Login</span>
           </button>
           <button
             type="button"
@@ -384,40 +389,34 @@ function Navbar() {
             aria-expanded={mobileMenuOpen}
           >
             <span
-              className={`absolute h-0.5 w-6 bg-black rounded-full transition-all duration-300 ease-[cubic-bezier(0.76,0,0.24,1)] ${
-                mobileMenuOpen ? 'rotate-45 translate-y-0' : '-translate-y-2'
-              }`}
+              className={`absolute h-0.5 w-6 bg-black rounded-full transition-all duration-300 ease-[cubic-bezier(0.76,0,0.24,1)] ${mobileMenuOpen ? 'rotate-45 translate-y-0' : '-translate-y-2'
+                }`}
             />
             <span
-              className={`absolute h-0.5 w-6 bg-black rounded-full transition-all duration-300 ease-[cubic-bezier(0.76,0,0.24,1)] ${
-                mobileMenuOpen ? 'opacity-0 scale-x-0' : 'opacity-100 scale-x-100'
-              }`}
+              className={`absolute h-0.5 w-6 bg-black rounded-full transition-all duration-300 ease-[cubic-bezier(0.76,0,0.24,1)] ${mobileMenuOpen ? 'opacity-0 scale-x-0' : 'opacity-100 scale-x-100'
+                }`}
             />
             <span
-              className={`absolute h-0.5 w-6 bg-black rounded-full transition-all duration-300 ease-[cubic-bezier(0.76,0,0.24,1)] ${
-                mobileMenuOpen ? '-rotate-45 translate-y-0' : 'translate-y-2'
-              }`}
+              className={`absolute h-0.5 w-6 bg-black rounded-full transition-all duration-300 ease-[cubic-bezier(0.76,0,0.24,1)] ${mobileMenuOpen ? '-rotate-45 translate-y-0' : 'translate-y-2'
+                }`}
             />
           </button>
         </div>
       </header>
 
       <div
-        className={`fixed inset-0 z-40 md:hidden ${
-          mobileMenuOpen ? 'pointer-events-auto' : 'pointer-events-none'
-        }`}
+        className={`fixed inset-0 z-40 md:hidden ${mobileMenuOpen ? 'pointer-events-auto' : 'pointer-events-none'
+          }`}
       >
         <div
           onClick={() => setMobileMenuOpen(false)}
-          className={`absolute inset-0 bg-black/20 backdrop-blur-sm transition-opacity duration-500 ${
-            mobileMenuOpen ? 'opacity-100' : 'opacity-0'
-          }`}
+          className={`absolute inset-0 bg-black/20 backdrop-blur-sm transition-opacity duration-500 ${mobileMenuOpen ? 'opacity-100' : 'opacity-0'
+            }`}
         />
 
         <div
-          className={`absolute top-0 right-0 h-full w-[85%] max-w-sm bg-white shadow-2xl transition-transform duration-500 ease-[cubic-bezier(0.76,0,0.24,1)] ${
-            mobileMenuOpen ? 'translate-x-0' : 'translate-x-full'
-          }`}
+          className={`absolute top-0 right-0 h-full w-[85%] max-w-sm bg-white shadow-2xl transition-transform duration-500 ease-[cubic-bezier(0.76,0,0.24,1)] ${mobileMenuOpen ? 'translate-x-0' : 'translate-x-full'
+            }`}
         >
           <div className="flex flex-col justify-center h-full px-8 gap-1">
             {navLinks.map((item, i) => (
@@ -431,9 +430,8 @@ function Navbar() {
                 style={{
                   transitionDelay: mobileMenuOpen ? `${100 + i * 60}ms` : '0ms',
                 }}
-                className={`text-4xl font-bold text-black hover:text-neutral-500 transition-all duration-500 ease-[cubic-bezier(0.76,0,0.24,1)] ${
-                  mobileMenuOpen ? 'opacity-100 translate-x-0' : 'opacity-0 translate-x-8'
-                }`}
+                className={`text-4xl font-bold text-black hover:text-neutral-500 transition-all duration-500 ease-[cubic-bezier(0.76,0,0.24,1)] ${mobileMenuOpen ? 'opacity-100 translate-x-0' : 'opacity-0 translate-x-8'
+                  }`}
               >
                 {item.label}
               </a>
@@ -443,9 +441,8 @@ function Navbar() {
               style={{
                 transitionDelay: mobileMenuOpen ? '450ms' : '0ms',
               }}
-              className={`mt-8 pt-8 border-t border-neutral-200 transition-all duration-500 ease-[cubic-bezier(0.76,0,0.24,1)] ${
-                mobileMenuOpen ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
-              }`}
+              className={`mt-8 pt-8 border-t border-neutral-200 transition-all duration-500 ease-[cubic-bezier(0.76,0,0.24,1)] ${mobileMenuOpen ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
+                }`}
             >
               <button
                 type="button"
@@ -474,13 +471,33 @@ export function App() {
   const s1Positions = useMaskPositions(section1Ref, s1CardRefs);
   const s1ImageAspect = useImageAspect(HERO_IMAGE);
 
-  const section2Ref = useRef<HTMLElement | null>(null);
-  const s2CardRefs = useRef<(HTMLDivElement | null)[]>([]);
   const s2Reveal = useStaggeredReveal(4);
-  const s2Positions = useMaskPositions(section2Ref, s2CardRefs);
-  const s2ImageAspect = useImageAspect(SECTION2_IMAGE);
+  const [simSlide, setSimSlide] = useState({ active: 0, prev: 0 });
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setSimSlide((s) => ({
+        prev: s.active,
+        active: (s.active + 1) % section2Images.length,
+      }));
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [simSlide.active]);
 
   const s3Reveal = useStaggeredReveal(4);
+  const [sliderPos, setSliderPos] = useState(57.5);
+  const [isDraggingSlider, setIsDraggingSlider] = useState(false);
+  const sliderRef = useRef<HTMLDivElement | null>(null);
+  const overlayCardsRef = useRef<HTMLDivElement | null>(null);
+
+  const updateSliderFromClientX = useCallback((clientX: number) => {
+    const el = sliderRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const pct = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
+    setSliderPos(pct);
+  }, []);
 
   return (
     <div className="bg-white">
@@ -535,25 +552,19 @@ export function App() {
           className="w-full flex-1 min-h-0 rounded-xl md:rounded-2xl overflow-hidden relative bg-black"
         >
           <p className="absolute top-4 left-4 md:top-7 md:left-7 text-white/90 text-xs md:text-sm font-semibold leading-4 md:leading-5 max-w-[200px] md:max-w-[300px] z-10 [text-shadow:0_2px_10px_rgba(0,0,0,0.9)]">
-            We wish to provide professional dental services
+            We wish to provide professional dental Resources
             <br />
             that match the current technologies
           </p>
 
           <div className="absolute bottom-5 left-3 md:bottom-8 md:left-4 z-10 [text-shadow:0_4px_24px_rgba(0,0,0,0.9)]">
-            <span className="block text-white/80 text-xs md:text-sm font-semibold mb-1 md:mb-2">
-              Trusted Dentist in West New York
+            <span className="block text-white text-base md:text-2xl font-semibold mb-1 md:mb-2">
+              by team
             </span>
-            <h1 className="text-white text-[clamp(2.75rem,min(11vw,15.5vh),11rem)] font-bold leading-[0.79] tracking-tight">
-              Dental
-              <br />
-              Care
+            <h1 className="text-blue-500 text-[clamp(3rem,min(11vw,15.5vh),11rem)] font-bold leading-[0.82] tracking-tight">
+              Matrix
             </h1>
           </div>
-
-          <span className="absolute bottom-6 right-4 md:bottom-10 md:right-8 text-white text-xs md:text-sm font-semibold z-10 [text-shadow:0_2px_10px_rgba(0,0,0,0.9)]">
-            Free Consultation
-          </span>
         </MaskedCard>
       </section>
 
@@ -561,121 +572,116 @@ export function App() {
       <section
         id="features"
         ref={(el) => {
-          section2Ref.current = el;
           s2Reveal.containerRef.current = el;
         }}
         className="min-h-screen md:h-screen w-full overflow-hidden flex flex-col pt-1.5 md:pt-2 px-3 md:px-5 pb-1.5 md:pb-2 gap-1.5 md:gap-2"
       >
         <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-2 grid-rows-[auto_auto_auto_auto] md:grid-rows-[1fr_1fr_0.8fr] gap-1.5 md:gap-2">
           {/* Card 0 - Top Left */}
-          <MaskedCard
-            bgImage={SECTION2_IMAGE}
-            position={s2Positions[0] ?? DEFAULT_POSITION}
-            imageAspect={s2ImageAspect}
-            focalX={isMobile ? 0.65 : 0.8}
-            focalY={0.1}
-            cardRef={(el) => {
-              s2CardRefs.current[0] = el;
-            }}
+          <div
             style={s2Reveal.getAnimStyle(0)}
-            className="rounded-xl md:rounded-2xl overflow-hidden relative min-h-[160px] md:min-h-0"
+            className="rounded-xl md:rounded-2xl overflow-hidden relative min-h-[160px] md:min-h-0 bg-stone-100"
           >
-            <h2 className="absolute top-4 left-5 md:top-6 md:left-7 text-white md:text-black text-2xl md:text-3xl font-bold z-10">
+            <h2 className="absolute top-4 left-5 md:top-6 md:left-7 text-black text-2xl md:text-3xl font-bold z-10">
               Smile Gallery
             </h2>
-            <p className="absolute bottom-4 left-5 md:bottom-6 md:left-7 text-white md:text-black text-xs md:text-sm font-semibold z-10">
-              Our cosmetic dental work
-            </p>
-          </MaskedCard>
+          </div>
 
           {/* Card 1 - Top Right (spans 2 rows on desktop) */}
-          <MaskedCard
-            bgImage={SECTION2_IMAGE}
-            position={s2Positions[1] ?? DEFAULT_POSITION}
-            imageAspect={s2ImageAspect}
-            focalX={isMobile ? 0.65 : 0.8}
-            focalY={0.1}
-            cardRef={(el) => {
-              s2CardRefs.current[1] = el;
-            }}
+          <div
             style={s2Reveal.getAnimStyle(1)}
-            className="md:row-span-2 rounded-xl md:rounded-2xl overflow-hidden relative min-h-[200px] md:min-h-0"
+            className="md:row-span-2 rounded-xl md:rounded-2xl overflow-hidden relative min-h-[280px] md:min-h-0 bg-gradient-to-br from-slate-100 via-white to-sky-50 border border-slate-200/80 shadow-[0_8px_32px_rgba(15,23,42,0.06)]"
           >
-            <p className="absolute bottom-16 left-5 md:bottom-20 md:left-7 text-white text-xs md:text-sm font-semibold leading-4 md:leading-5 z-10">
-              If you want a gorgeous smile,
-              <br />
-              call us to ask about a smile makeover.
-            </p>
-            <button
-              type="button"
-              onClick={() => document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' })}
-              className="absolute bottom-4 right-4 md:bottom-6 md:right-6 px-5 py-3 md:px-8 md:py-5 bg-white rounded-full text-black text-base md:text-xl font-bold z-10 hover:scale-105 transition-transform"
-            >
-              Call Us
-            </button>
-          </MaskedCard>
+            <div className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-sky-200/40 blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-24 -left-24 w-72 h-72 rounded-full bg-slate-200/60 blur-3xl" />
+            <div className="pointer-events-none absolute inset-0 bg-white/60 backdrop-blur-2xl shadow-[inset_0_1px_1px_rgba(255,255,255,0.95)]" />
+            {section2Images.map((item, idx) => {
+              const isActive = idx === simSlide.active;
+              const isPrev = idx === simSlide.prev && simSlide.prev !== simSlide.active;
+              return (
+                <div
+                  key={item.src}
+                  style={
+                    isActive
+                      ? {
+                        transformOrigin: 'bottom right',
+                        animation: 'popFromRightCorner 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards',
+                      }
+                      : undefined
+                  }
+                  className={`absolute inset-0 p-4 md:p-6 flex items-center justify-center ${isActive
+                      ? 'z-20'
+                      : isPrev
+                        ? 'z-10 opacity-0 scale-95 transition-all duration-300'
+                        : 'z-0 opacity-0 pointer-events-none'
+                    }`}
+                >
+                  <img
+                    src={item.src}
+                    alt={item.alt}
+                    className="w-full h-full object-contain"
+                  />
+                </div>
+              );
+            })}
+          </div>
 
           {/* Card 2 - Bottom Left */}
-          <MaskedCard
-            bgImage={SECTION2_IMAGE}
-            position={s2Positions[2] ?? DEFAULT_POSITION}
-            imageAspect={s2ImageAspect}
-            focalX={isMobile ? 0.65 : 0.8}
-            focalY={0.1}
-            cardRef={(el) => {
-              s2CardRefs.current[2] = el;
-            }}
+          <div
             style={s2Reveal.getAnimStyle(2)}
-            className="rounded-xl md:rounded-2xl overflow-hidden relative min-h-[160px] md:min-h-0"
+            className="rounded-xl md:rounded-2xl overflow-hidden relative min-h-[160px] md:min-h-0 bg-stone-100"
           >
-            <h2 className="absolute top-4 left-5 md:top-6 md:left-7 text-white md:text-black text-[clamp(2.5rem,min(7vw,11vh),6rem)] font-bold leading-[0.9] z-10">
+            <h2 className="absolute top-4 left-5 md:top-6 md:left-7 text-black text-[clamp(2.5rem,min(7vw,11vh),6rem)] font-bold leading-[0.9] z-10">
               Smile
               <br />
               makeover
             </h2>
-          </MaskedCard>
+          </div>
 
           {/* Card 3 - Bottom Full Width (Services) */}
-          <MaskedCard
-            bgImage={SECTION2_IMAGE}
-            position={s2Positions[3] ?? DEFAULT_POSITION}
-            imageAspect={s2ImageAspect}
-            focalX={isMobile ? 0.65 : 0.8}
-            focalY={0.1}
-            cardRef={(el) => {
-              s2CardRefs.current[3] = el;
-            }}
+          <div
             style={s2Reveal.getAnimStyle(3)}
-            className="col-span-1 md:col-span-2 rounded-xl md:rounded-2xl overflow-hidden relative min-h-[200px] md:min-h-0"
+            className="col-span-1 md:col-span-2 rounded-xl md:rounded-2xl overflow-hidden relative min-h-[200px] md:min-h-0 bg-gradient-to-r from-slate-200/80 via-slate-100/90 to-sky-100/80 border border-slate-200/80 shadow-[0_8px_32px_rgba(15,23,42,0.06)]"
           >
+            <div className="pointer-events-none absolute -top-16 left-1/4 w-72 h-48 rounded-full bg-sky-200/40 blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-16 right-1/4 w-72 h-48 rounded-full bg-slate-300/40 blur-3xl" />
+            <div className="pointer-events-none absolute inset-0 bg-white/45 backdrop-blur-2xl shadow-[inset_0_1px_1px_rgba(255,255,255,0.9)]" />
             <div id="services" className="relative md:absolute md:inset-0 z-10 flex flex-wrap md:flex-nowrap gap-1.5 md:gap-2 p-2 md:p-3 h-full">
-              {services.map((svc) => (
-                <div
-                  key={svc.name}
-                  className={`flex-1 min-w-[calc(50%-4px)] md:min-w-0 rounded-xl md:rounded-2xl p-3 md:p-5 flex flex-col justify-between ${
-                    svc.active ? 'bg-white/90 backdrop-blur-md' : 'bg-white/20 backdrop-blur-xl'
-                  }`}
-                >
-                  <h3
-                    className={`text-xl md:text-[clamp(1.25rem,2.4vw,2.25rem)] font-bold leading-[1.05] whitespace-pre-line ${
-                      svc.active ? 'text-black' : 'text-white'
-                    }`}
-                  >
-                    {svc.name}
-                  </h3>
-                  {svc.num && (
-                    <span
-                      className={`self-end w-8 h-8 md:w-10 md:h-10 lg:w-12 lg:h-12 rounded-full border flex items-center justify-center text-xs md:text-sm font-semibold ${
-                        svc.active ? 'border-black text-black' : 'border-white text-white'
+              {services.map((svc, idx) => {
+                const isActive = idx === simSlide.active;
+                return (
+                  <button
+                    key={svc.name}
+                    type="button"
+                    onClick={() =>
+                      setSimSlide((s) =>
+                        s.active === idx ? s : { prev: s.active, active: idx },
+                      )
+                    }
+                    className={`flex-1 min-w-[calc(50%-4px)] md:min-w-0 rounded-xl md:rounded-2xl p-3 md:p-5 flex flex-col justify-between text-left transition-all duration-300 border ${isActive
+                        ? 'bg-white border-white shadow-[0_6px_20px_rgba(15,23,42,0.08)]'
+                        : 'bg-white/35 backdrop-blur-xl border-white/60 hover:bg-white/55'
                       }`}
+                  >
+                    <h3
+                      className={`text-xl md:text-[clamp(1.25rem,2.4vw,2.25rem)] font-bold leading-[1.05] whitespace-pre-line transition-colors duration-300 ${isActive ? 'text-black' : 'text-neutral-800'
+                        }`}
                     >
-                      {svc.num}
-                    </span>
-                  )}
-                </div>
-              ))}
+                      {svc.name}
+                    </h3>
+                    {svc.num && (
+                      <span
+                        className={`self-end w-8 h-8 md:w-10 md:h-10 lg:w-12 lg:h-12 rounded-full border flex items-center justify-center text-xs md:text-sm font-semibold transition-colors duration-300 ${isActive ? 'border-black text-black' : 'border-neutral-500 text-neutral-700'
+                          }`}
+                      >
+                        {svc.num}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
-          </MaskedCard>
+          </div>
         </div>
       </section>
 
@@ -730,40 +736,77 @@ export function App() {
             <div
               id="contact"
               style={s3Reveal.getAnimStyle(2)}
-              className="rounded-xl md:rounded-2xl bg-zinc-200 p-5 md:p-7 flex items-end justify-between flex-[0.8] min-h-[160px] md:min-h-0"
+              className="rounded-xl md:rounded-2xl bg-zinc-200 p-5 md:p-7 flex items-end justify-end flex-[0.8] min-h-[160px] md:min-h-0"
             >
-              <div>
-                <p className="text-xs md:text-sm font-semibold text-black mb-2 md:mb-3">
-                  Consultation
-                </p>
-                <h3 className="text-xl md:text-3xl font-bold text-black leading-6 md:leading-8">
-                  Dental
-                  <br />
-                  Restoration
-                  <br />
-                  Services
-                </h3>
-              </div>
               <button
                 type="button"
                 className="px-5 py-3 md:px-8 md:py-5 bg-white rounded-full text-black text-base md:text-xl font-bold hover:scale-105 transition-transform"
               >
-                Book Online
+                OPEN SMILE
               </button>
             </div>
           </div>
 
-          {/* RIGHT COLUMN */}
+          {/* RIGHT COLUMN - Interactive Before/After Comparison */}
           <div
+            ref={sliderRef}
             style={s3Reveal.getAnimStyle(3)}
-            className="rounded-xl md:rounded-2xl overflow-hidden relative min-h-[350px] md:min-h-0"
+            onPointerDown={(e) => {
+              if (overlayCardsRef.current?.contains(e.target as Node)) return;
+              setIsDraggingSlider(true);
+              e.currentTarget.setPointerCapture(e.pointerId);
+              updateSliderFromClientX(e.clientX);
+            }}
+            onPointerMove={(e) => {
+              if (
+                !isDraggingSlider &&
+                (e.pointerType !== 'mouse' || overlayCardsRef.current?.contains(e.target as Node))
+              ) {
+                return;
+              }
+              updateSliderFromClientX(e.clientX);
+            }}
+            onPointerUp={() => setIsDraggingSlider(false)}
+            onPointerCancel={() => setIsDraggingSlider(false)}
+            className="rounded-xl md:rounded-2xl overflow-hidden relative min-h-[350px] md:min-h-0 cursor-ew-resize touch-pan-y select-none"
           >
             <img
-              src={SECTION3_BG}
-              alt="Smiling patient"
-              className="w-full h-full object-cover object-top"
+              src={SECTION3_AFTER}
+              alt="Smiling patient after treatment"
+              draggable={false}
+              className="w-full h-full object-cover object-top pointer-events-none select-none"
             />
-            <div className="absolute bottom-3 left-3 right-3 md:bottom-5 md:left-5 md:right-5 flex gap-1.5 md:gap-2">
+            <img
+              src={SECTION3_BEFORE}
+              alt="Smiling patient before treatment"
+              draggable={false}
+              style={{ clipPath: `inset(0 ${100 - sliderPos}% 0 0)` }}
+              className="absolute inset-0 w-full h-full object-cover object-top pointer-events-none select-none"
+            />
+
+            {/* Vertical Divider Line + Handle */}
+            <div
+              style={{ left: `${sliderPos}%` }}
+              className="pointer-events-none absolute top-0 bottom-0 -translate-x-1/2 z-10 flex flex-col items-center"
+            >
+              <div className="w-0.5 h-full bg-white shadow-[0_0_8px_rgba(0,0,0,0.45)]" />
+              <div className="absolute top-[46%] md:top-[52%] -translate-y-1/2 w-9 h-9 md:w-10 md:h-10 rounded-full bg-white shadow-[0_4px_14px_rgba(0,0,0,0.3)] flex items-center justify-center text-neutral-800">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                  <path
+                    d="M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </div>
+            </div>
+
+            <div
+              ref={overlayCardsRef}
+              className="absolute bottom-3 left-3 right-3 md:bottom-5 md:left-5 md:right-5 flex gap-1.5 md:gap-2 z-20 cursor-default"
+            >
               {/* Overlay Card 1 */}
               <div className="flex-1 bg-white rounded-xl md:rounded-2xl p-3 md:p-5 flex flex-col justify-between h-36 md:h-[clamp(9.5rem,22vh,13rem)]">
                 <h4 className="text-lg md:text-2xl font-bold text-black leading-5 md:leading-7">
