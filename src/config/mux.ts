@@ -3,8 +3,8 @@
  * Upload your lecture videos in the Mux Dashboard and paste each lesson's
  * Playback ID against its `<unit>.<lesson>` key below.
  */
-export const MUX_ENV_KEY: string =
-  import.meta.env.VITE_MUX_ENV_KEY || '3asui1aseng61b84svidfmi83';
+export const MUX_ENV_KEY: string | undefined =
+  import.meta.env.VITE_MUX_ENV_KEY?.trim() || undefined;
 
 export const LESSON_MUX_PLAYBACK_IDS: Record<string, string> = {
   '1.1': '01grW1i5tW002DvtgyiGL01DWiWLJ8Wx4ElEqIyfPx1v1A',

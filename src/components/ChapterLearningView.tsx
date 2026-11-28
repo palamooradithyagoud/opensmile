@@ -494,7 +494,7 @@ function LessonVideoPlayer({
         >
           <MuxPlayer
             playbackId={playbackId}
-            envKey={MUX_ENV_KEY}
+            {...(MUX_ENV_KEY ? { envKey: MUX_ENV_KEY } : {})}
             streamType="on-demand"
             accentColor="#2563EB"
             primaryColor="#FFFFFF"
