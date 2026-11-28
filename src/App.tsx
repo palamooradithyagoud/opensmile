@@ -9,6 +9,7 @@ import {
   type LearningSession,
   type LearningUnitEntry,
 } from './components/ChapterLearningView';
+import { SimPreview } from './pages/SimPreview';
 
 const HERO_IMAGE = '/hero-tooth.jpg';
 
@@ -2477,6 +2478,7 @@ export function App() {
               }}
             />
           )}
+          {portalTab === 'Simulators' && <SimPreview embedded />}
           {portalTab === 'Roadmaps' && (
             <DentalRoadmap
               resetSignal={roadmapResetKey}
