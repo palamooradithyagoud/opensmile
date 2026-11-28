@@ -15,11 +15,7 @@
     "noImplicitAny": false,
     "noUnusedLocals": false,
     "noUnusedParameters": false,
-    "noFallthroughCasesInSwitch": true,
-    "baseUrl": ".",
-    "paths": {
-      "*": ["./node_modules/*", "../node_modules/*"]
-    }
+    "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "../src"]
+  "include": ["src"]
 }
