@@ -1,0 +1,631 @@
+import { create } from 'zustand';
+
+export type DentalTool = 'diamond_bur' | 'excavator' | 'suction' | 'syringe';
+export type ToothLayer =
+  | 'none'
+  | 'gum'
+  | 'caries'
+  | 'enamel'
+  | 'dentin'
+  | 'cementum'
+  | 'pulp'
+  | 'nerve';
+export type ErrorSeverity = 'warn' | 'critical';
+export type PatientStatus = 'awake' | 'underdosed' | 'anesthetized' | 'waking_up' | 'coma';
+
+export const MAX_SYRINGE_ML = 3.0;
+export const MIN_SAFE_DOSE_ML = 1.2;
+export const MAX_SAFE_DOSE_ML = 2.2;
+// Clinical reference: 2% lidocaine (1:100,000 epi) buccal infiltration onset is 2–3 minutes
+export const ANESTHESIA_ONSET_SEC = 120;
+// Clinical reference: 2% lidocaine (1:100,000 epi) pulpal anesthesia lasts ~60 minutes per 1.8 mL carpule
+export const BASE_PULPAL_DURATION_SEC = 3600;
+const STANDARD_CARPULE_ML = 1.8;
+
+export function computePulpalDurationSec(doseMl: number): number {
+  if (doseMl <= 0.01) return 0;
+  const scaled = (doseMl / STANDARD_CARPULE_ML) * BASE_PULPAL_DURATION_SEC;
+  return Math.round(Math.min(4500, Math.max(1500, scaled)));
+}
+
+export function formatCountdown(seconds: number): string {
+  const whole = Math.max(0, Math.ceil(seconds));
+  const mins = Math.floor(whole / 60);
+  const secs = whole % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export interface SimErrorMarker {
+  id: string;
+  position: [number, number, number];
+  severity: ErrorSeverity;
+}
+
+export interface SimErrorLog {
+  id: string;
+  code: string;
+  message: string;
+  penalty: number;
+  severity: ErrorSeverity;
+  timestamp: number;
+}
+
+export interface SimState {
+  activeTool: DentalTool | null;
+  isDrilling: boolean;
+  currentDepthMm: number;
+  hoveredLayer: ToothLayer;
+  tremorIndex: number;
+  bleedingOpacity: number;
+  pusOpacity: number;
+  hasPusAbscess: boolean;
+  isFlinching: boolean;
+  cariesRemainingPct: number;
+  errorMarkers: SimErrorMarker[];
+  errorLogs: SimErrorLog[];
+  resetCounter: number;
+
+  // Anesthesia workflow state
+  hasAnesthesiaBottle: boolean;
+  bottleRemainingMl: number;
+  syringeDoseMl: number;
+  administeredDoseMl: number;
+  patientStatus: PatientStatus;
+  anesthesiaNotice: string | null;
+  operationDrillSec: number;
+  anesthesiaOnsetRemainingSec: number;
+  anesthesiaDurationRemainingSec: number;
+  anesthesiaDurationTotalSec: number;
+  hasAnesthesiaOnsetCompleted: boolean;
+
+  setTool: (tool: DentalTool | null) => void;
+  setActiveTool: (tool: DentalTool | null) => void;
+  toggleTool: (tool: DentalTool) => void;
+  toggleAnesthesiaBottle: () => void;
+  setDrilling: (drilling: boolean) => void;
+  updateRaycastMetrics: (depthMm: number, layer: ToothLayer, cursorDelta: number) => void;
+  erodeCaries: (pctRemoved: number) => void;
+  applySuction: (deltaSec: number) => void;
+  drawAnesthesia: (deltaSec: number) => void;
+  injectAnesthesia: (deltaSec: number) => void;
+  tickOperationAnesthesia: (deltaSec: number) => void;
+  advanceAnesthesiaTimer: (seconds?: number) => void;
+  setAnesthesiaNotice: (notice: string | null) => void;
+  administerTopUpBlock: () => void;
+  triggerBleeding: (opacity?: number) => void;
+  triggerPusAbscess: () => void;
+  triggerFlinch: () => void;
+  resetTooth: () => void;
+  logError: (
+    code: string,
+    message: string,
+    penalty: number,
+    severity: ErrorSeverity,
+    position?: [number, number, number],
+  ) => void;
+}
+
+let flinchTimeoutId: ReturnType<typeof setTimeout> | null = null;
+let anesthesiaIntervalId: ReturnType<typeof setInterval> | null = null;
+let lastPrematurePainLogTime = 0;
+
+function scheduleFlinchReset() {
+  if (flinchTimeoutId) clearTimeout(flinchTimeoutId);
+  flinchTimeoutId = setTimeout(() => {
+    useSimStore.setState({ isFlinching: false });
+    flinchTimeoutId = null;
+  }, 900);
+}
+
+function stopAnesthesiaInterval() {
+  if (anesthesiaIntervalId) {
+    clearInterval(anesthesiaIntervalId);
+    anesthesiaIntervalId = null;
+  }
+}
+
+function resolveOnsetCompletionNotice(doseMl: number, durationRemainingSec: number): string {
+  const resolvedStatus = evaluatePatientStatus(doseMl);
+  const durationLabel = formatCountdown(durationRemainingSec);
+  if (resolvedStatus === 'anesthetized') {
+    return `Anesthesia active (2% Lidocaine onset complete) — numb for ${durationLabel} before wearing off!`;
+  }
+  if (resolvedStatus === 'underdosed') {
+    return `Onset finished (${durationLabel} left), but dose is low (${doseMl.toFixed(2)} mL < ${MIN_SAFE_DOSE_ML.toFixed(1)} mL) — wake-up risk!`;
+  }
+  return 'Anesthesia onset timer finished.';
+}
+
+function startAnesthesiaInterval() {
+  if (anesthesiaIntervalId) return;
+  anesthesiaIntervalId = setInterval(() => {
+    const state = useSimStore.getState();
+    if (
+      state.patientStatus === 'coma' ||
+      (state.anesthesiaOnsetRemainingSec <= 0 && state.anesthesiaDurationRemainingSec <= 0)
+    ) {
+      stopAnesthesiaInterval();
+      return;
+    }
+
+    if (state.anesthesiaOnsetRemainingSec > 0) {
+      const nextOnset = Math.max(0, state.anesthesiaOnsetRemainingSec - 1);
+      if (nextOnset === 0) {
+        useSimStore.setState({
+          anesthesiaOnsetRemainingSec: 0,
+          hasAnesthesiaOnsetCompleted: true,
+          patientStatus: evaluatePatientStatus(state.administeredDoseMl),
+          anesthesiaNotice: resolveOnsetCompletionNotice(
+            state.administeredDoseMl,
+            state.anesthesiaDurationRemainingSec,
+          ),
+        });
+      } else {
+        useSimStore.setState({ anesthesiaOnsetRemainingSec: nextOnset });
+      }
+      return;
+    }
+
+    const nextDuration = Math.max(0, state.anesthesiaDurationRemainingSec - 1);
+    if (nextDuration === 0) {
+      stopAnesthesiaInterval();
+      useSimStore.setState({
+        anesthesiaDurationRemainingSec: 0,
+        anesthesiaDurationTotalSec: 0,
+        administeredDoseMl: 0,
+        patientStatus: 'awake',
+        hasAnesthesiaOnsetCompleted: false,
+        operationDrillSec: 0,
+        anesthesiaNotice:
+          'Anesthesia wore off! Tooth feeling has returned — inject anesthesia before operating.',
+      });
+    } else if (nextDuration === 300) {
+      useSimStore.setState({
+        anesthesiaDurationRemainingSec: nextDuration,
+        anesthesiaNotice:
+          'Anesthesia wearing off (05:00 left) — consider topping up before numbing ends.',
+      });
+    } else {
+      useSimStore.setState({ anesthesiaDurationRemainingSec: nextDuration });
+    }
+  }, 1000);
+}
+
+function evaluatePatientStatus(doseMl: number): PatientStatus {
+  if (doseMl <= 0.01) return 'awake';
+  if (doseMl < MIN_SAFE_DOSE_ML) return 'underdosed';
+  if (doseMl <= MAX_SAFE_DOSE_ML) return 'anesthetized';
+  return 'coma';
+}
+
+export const useSimStore = create<SimState>((set) => ({
+  activeTool: null,
+  isDrilling: false,
+  currentDepthMm: 0,
+  hoveredLayer: 'none',
+  tremorIndex: 0,
+  bleedingOpacity: 0,
+  pusOpacity: 0,
+  hasPusAbscess: false,
+  isFlinching: false,
+  cariesRemainingPct: 100,
+  errorMarkers: [],
+  errorLogs: [],
+  resetCounter: 0,
+
+  hasAnesthesiaBottle: false,
+  bottleRemainingMl: 10.0,
+  syringeDoseMl: 0.0,
+  administeredDoseMl: 0.0,
+  patientStatus: 'awake',
+  anesthesiaNotice: null,
+  operationDrillSec: 0,
+  anesthesiaOnsetRemainingSec: 0,
+  anesthesiaDurationRemainingSec: 0,
+  anesthesiaDurationTotalSec: 0,
+  hasAnesthesiaOnsetCompleted: false,
+
+  setTool: (tool) =>
+    set((state) => ({
+      activeTool: tool === null ? null : state.activeTool === tool ? null : tool,
+      isDrilling: false,
+      anesthesiaNotice:
+        tool === 'syringe' && !state.hasAnesthesiaBottle && state.syringeDoseMl <= 0.01
+          ? 'Take the Anesthesia Bottle first to fill the syringe.'
+          : null,
+    })),
+
+  setActiveTool: (tool) =>
+    set((state) => ({
+      activeTool: tool === null ? null : state.activeTool === tool ? null : tool,
+      isDrilling: false,
+      anesthesiaNotice:
+        tool === 'syringe' && !state.hasAnesthesiaBottle && state.syringeDoseMl <= 0.01
+          ? 'Take the Anesthesia Bottle first to fill the syringe.'
+          : null,
+    })),
+
+  toggleTool: (tool) =>
+    set((state) => {
+      const nextTool = state.activeTool === tool ? null : tool;
+      return {
+        activeTool: nextTool,
+        isDrilling: false,
+        anesthesiaNotice:
+          nextTool === 'syringe' && !state.hasAnesthesiaBottle && state.syringeDoseMl <= 0.01
+            ? 'Take the Anesthesia Bottle first to fill the syringe.'
+            : null,
+      };
+    }),
+
+  toggleAnesthesiaBottle: () =>
+    set((state) => ({
+      hasAnesthesiaBottle: !state.hasAnesthesiaBottle,
+      anesthesiaNotice: !state.hasAnesthesiaBottle
+        ? 'Anesthesia Bottle placed — select Syringe and hold on bottle cap to draw.'
+        : null,
+    })),
+
+  setDrilling: (drilling) => set({ isDrilling: drilling }),
+
+  updateRaycastMetrics: (depthMm, layer, cursorDelta) =>
+    set((state) => {
+      const clampedDepth = Math.max(0, Number(depthMm.toFixed(2)));
+      const instantTremor = Math.min(1, Math.max(0, cursorDelta * 18));
+      const nextTremor = Number((state.tremorIndex * 0.8 + instantTremor * 0.2).toFixed(3));
+      return {
+        currentDepthMm: clampedDepth,
+        hoveredLayer: layer,
+        tremorIndex: nextTremor,
+      };
+    }),
+
+  erodeCaries: (pctRemoved) =>
+    set((state) => ({
+      cariesRemainingPct: Math.max(0, Number((state.cariesRemainingPct - pctRemoved).toFixed(1))),
+    })),
+
+  applySuction: (deltaSec) =>
+    set((state) => ({
+      bleedingOpacity: Math.max(0, Number((state.bleedingOpacity - deltaSec).toFixed(3))),
+      pusOpacity: Math.max(0, Number((state.pusOpacity - deltaSec * 0.85).toFixed(3))),
+    })),
+
+  drawAnesthesia: (deltaSec) =>
+    set((state) => {
+      if (!state.hasAnesthesiaBottle) {
+        return { anesthesiaNotice: 'Place the Anesthesia Bottle first.' };
+      }
+      if (state.syringeDoseMl >= MAX_SYRINGE_ML) {
+        return {
+          syringeDoseMl: MAX_SYRINGE_ML,
+          anesthesiaNotice: `Maximum syringe capacity (${MAX_SYRINGE_ML.toFixed(1)} mL) reached!`,
+        };
+      }
+      if (state.bottleRemainingMl <= 0.01) {
+        return {
+          bottleRemainingMl: 0,
+          anesthesiaNotice: 'Anesthesia bottle is empty.',
+        };
+      }
+      const requested = deltaSec * 0.85;
+      const roomLeft = MAX_SYRINGE_ML - state.syringeDoseMl;
+      const drawn = Math.min(requested, roomLeft, state.bottleRemainingMl);
+      const nextSyringe = Number((state.syringeDoseMl + drawn).toFixed(3));
+      const nextBottle = Number((state.bottleRemainingMl - drawn).toFixed(3));
+      const atMax = nextSyringe >= MAX_SYRINGE_ML - 0.001;
+
+      return {
+        syringeDoseMl: Math.min(MAX_SYRINGE_ML, nextSyringe),
+        bottleRemainingMl: Math.max(0, nextBottle),
+        anesthesiaNotice: atMax
+          ? `Syringe full at ${MAX_SYRINGE_ML.toFixed(2)} mL limit — inject onto the front gum.`
+          : `Drawing anesthesia into syringe (${nextSyringe.toFixed(2)} / ${MAX_SYRINGE_ML.toFixed(1)} mL)...`,
+      };
+    }),
+
+  injectAnesthesia: (deltaSec) =>
+    set((state) => {
+      if (state.syringeDoseMl <= 0.005) {
+        return {
+          syringeDoseMl: 0,
+          anesthesiaNotice: 'Syringe is empty! Draw anesthesia from the bottle first.',
+        };
+      }
+
+      const injected = Math.min(deltaSec * 0.65, state.syringeDoseMl);
+      const nextSyringe = Number(Math.max(0, state.syringeDoseMl - injected).toFixed(3));
+      const nextAdministered = Number((state.administeredDoseMl + injected).toFixed(3));
+      const nextStatus = evaluatePatientStatus(nextAdministered);
+
+      const shouldStartTimer =
+        !state.hasAnesthesiaOnsetCompleted && state.anesthesiaOnsetRemainingSec <= 0;
+      let nextOnsetRemaining = shouldStartTimer
+        ? ANESTHESIA_ONSET_SEC
+        : state.anesthesiaOnsetRemainingSec;
+
+      const fullDurationForNextDose = computePulpalDurationSec(nextAdministered);
+      const oldDurationForPrevDose = computePulpalDurationSec(state.administeredDoseMl);
+      let nextDurationRemaining = state.hasAnesthesiaOnsetCompleted
+        ? Math.min(
+            4500,
+            state.anesthesiaDurationRemainingSec +
+              Math.max(0, fullDurationForNextDose - oldDurationForPrevDose),
+          )
+        : fullDurationForNextDose;
+      let nextDurationTotal = state.hasAnesthesiaOnsetCompleted
+        ? Math.max(state.anesthesiaDurationTotalSec, nextDurationRemaining)
+        : fullDurationForNextDose;
+
+      if (nextStatus === 'coma') {
+        stopAnesthesiaInterval();
+        nextOnsetRemaining = 0;
+        nextDurationRemaining = 0;
+        nextDurationTotal = 0;
+      } else {
+        startAnesthesiaInterval();
+      }
+
+      let notice = `Injected ${nextAdministered.toFixed(2)} mL`;
+      let nextLogs = state.errorLogs;
+
+      if (nextStatus === 'coma') {
+        notice = `OVERDOSE (${nextAdministered.toFixed(2)} mL > ${MAX_SAFE_DOSE_ML.toFixed(1)} mL) — Patient went into a COMA!`;
+        if (state.patientStatus !== 'coma') {
+          nextLogs = [
+            ...state.errorLogs,
+            {
+              id: `ANESTHESIA_COMA-${Date.now()}`,
+              code: 'ANESTHESIA_COMA',
+              message: `Anesthesia overdose (${nextAdministered.toFixed(2)} mL > ${MAX_SAFE_DOSE_ML.toFixed(1)} mL): Patient entered coma.`,
+              penalty: 40,
+              severity: 'critical',
+              timestamp: Date.now(),
+            },
+          ];
+        }
+      } else if (nextOnsetRemaining > 0) {
+        notice =
+          nextStatus === 'anesthetized'
+            ? `Dose reached (${nextAdministered.toFixed(2)} mL) — wait ${formatCountdown(nextOnsetRemaining)} until numb (lasts ${formatCountdown(nextDurationRemaining)}).`
+            : `Injecting (${nextAdministered.toFixed(2)} mL < ${MIN_SAFE_DOSE_ML.toFixed(1)} mL) — onset ${formatCountdown(nextOnsetRemaining)} (est. duration ${formatCountdown(nextDurationRemaining)}).`;
+      } else if (nextStatus === 'underdosed') {
+        notice = `Under-dosed (${nextAdministered.toFixed(2)} mL) — numbing fades in ${formatCountdown(nextDurationRemaining)} (wake-up risk!).`;
+      } else if (nextStatus === 'anesthetized') {
+        notice = `Optimal anesthesia (${nextAdministered.toFixed(2)} mL) — numb for ${formatCountdown(nextDurationRemaining)} before wearing off.`;
+      }
+
+      return {
+        syringeDoseMl: nextSyringe,
+        administeredDoseMl: nextAdministered,
+        patientStatus: nextStatus,
+        anesthesiaOnsetRemainingSec: nextOnsetRemaining,
+        anesthesiaDurationRemainingSec: nextDurationRemaining,
+        anesthesiaDurationTotalSec: nextDurationTotal,
+        isFlinching: nextStatus === 'coma' ? false : state.isFlinching,
+        anesthesiaNotice: notice,
+        errorLogs: nextLogs,
+      };
+    }),
+
+  tickOperationAnesthesia: (deltaSec) =>
+    set((state) => {
+      if (state.patientStatus === 'coma') {
+        return {};
+      }
+
+      // If operating before the 2-minute onset timer finishes, the tooth is not yet numb and flinches in pain
+      if (state.anesthesiaOnsetRemainingSec > 0) {
+        scheduleFlinchReset();
+        const now = Date.now();
+        let nextLogs = state.errorLogs;
+        if (now - lastPrematurePainLogTime > 2500) {
+          lastPrematurePainLogTime = now;
+          nextLogs = [
+            ...state.errorLogs,
+            {
+              id: `PREMATURE_OPERATION-${now}`,
+              code: 'PREMATURE_OPERATION',
+              message: `Operated before anesthesia took effect (${formatCountdown(state.anesthesiaOnsetRemainingSec)} left).`,
+              penalty: 15,
+              severity: 'warn',
+              timestamp: now,
+            },
+          ];
+        }
+
+        return {
+          isFlinching: true,
+          anesthesiaNotice: `PAIN! Anesthesia still taking effect (${formatCountdown(state.anesthesiaOnsetRemainingSec)} left) — stop and wait until 00:00!`,
+          errorLogs: nextLogs,
+        };
+      }
+
+      if (state.patientStatus === 'anesthetized') {
+        return {};
+      }
+
+      const nextDrillSec = state.operationDrillSec + deltaSec;
+
+      // If patient is awake or under-anesthetized (< 1.2 mL), patient wakes up / reacts in pain
+      const wakeThresholdSec = state.patientStatus === 'awake' ? 0.15 : 2.2;
+      if (nextDrillSec >= wakeThresholdSec && state.patientStatus !== 'waking_up') {
+        scheduleFlinchReset();
+        return {
+          operationDrillSec: nextDrillSec,
+          patientStatus: 'waking_up',
+          isFlinching: true,
+          anesthesiaNotice:
+            state.administeredDoseMl <= 0.01
+              ? 'No anesthesia! Patient reacted in pain — inject 1.20–2.20 mL on the gum.'
+              : `Insufficient anesthesia (${state.administeredDoseMl.toFixed(2)} mL < ${MIN_SAFE_DOSE_ML.toFixed(1)} mL)! Patient woke up mid-operation!`,
+          errorLogs: [
+            ...state.errorLogs,
+            {
+              id: `PATIENT_WOKE_UP-${Date.now()}`,
+              code: 'PATIENT_WOKE_UP',
+              message: 'Patient woke up mid-operation due to insufficient anesthesia.',
+              penalty: 20,
+              severity: 'warn',
+              timestamp: Date.now(),
+            },
+          ],
+        };
+      }
+
+      // Periodic flinch spasms while operating on an unanesthetized / waking-up patient
+      if (
+        state.patientStatus === 'waking_up' &&
+        Math.floor(nextDrillSec * 1.5) > Math.floor(state.operationDrillSec * 1.5)
+      ) {
+        scheduleFlinchReset();
+        return { operationDrillSec: nextDrillSec, isFlinching: true };
+      }
+
+      return { operationDrillSec: nextDrillSec };
+    }),
+
+  advanceAnesthesiaTimer: (seconds) =>
+    set((state) => {
+      if (state.patientStatus === 'coma') {
+        return {};
+      }
+      if (state.anesthesiaOnsetRemainingSec > 0) {
+        const step = seconds ?? 30;
+        const nextRemaining = Math.max(0, state.anesthesiaOnsetRemainingSec - step);
+        if (nextRemaining === 0) {
+          return {
+            anesthesiaOnsetRemainingSec: 0,
+            hasAnesthesiaOnsetCompleted: true,
+            patientStatus: evaluatePatientStatus(state.administeredDoseMl),
+            anesthesiaNotice: resolveOnsetCompletionNotice(
+              state.administeredDoseMl,
+              state.anesthesiaDurationRemainingSec,
+            ),
+          };
+        }
+        return {
+          anesthesiaOnsetRemainingSec: nextRemaining,
+          anesthesiaNotice: `Simulated wait (+${step}s) — ${formatCountdown(nextRemaining)} remaining until numb.`,
+        };
+      }
+
+      if (state.anesthesiaDurationRemainingSec > 0) {
+        const step = seconds ?? 900;
+        const nextDuration = Math.max(0, state.anesthesiaDurationRemainingSec - step);
+        if (nextDuration === 0) {
+          stopAnesthesiaInterval();
+          return {
+            anesthesiaDurationRemainingSec: 0,
+            anesthesiaDurationTotalSec: 0,
+            administeredDoseMl: 0,
+            patientStatus: 'awake',
+            hasAnesthesiaOnsetCompleted: false,
+            operationDrillSec: 0,
+            anesthesiaNotice:
+              'Anesthesia wore off! Tooth sensation returned — inject anesthesia again before operating.',
+          };
+        }
+        return {
+          anesthesiaDurationRemainingSec: nextDuration,
+          anesthesiaNotice:
+            nextDuration <= 300
+              ? `Anesthesia wearing off (${formatCountdown(nextDuration)} left) — consider topping up.`
+              : `Simulated elapsed time (+${Math.round(step / 60)}m) — ${formatCountdown(nextDuration)} of numbing left.`,
+        };
+      }
+
+      return {};
+    }),
+
+  setAnesthesiaNotice: (notice) => set({ anesthesiaNotice: notice }),
+
+  administerTopUpBlock: () => {
+    if (flinchTimeoutId) {
+      clearTimeout(flinchTimeoutId);
+      flinchTimeoutId = null;
+    }
+    set({ isFlinching: false });
+  },
+
+  triggerBleeding: (opacity = 0.85) =>
+    set({ bleedingOpacity: Math.min(1, Math.max(0, opacity)) }),
+
+  triggerPusAbscess: () =>
+    set((state) => ({
+      hasPusAbscess: !state.hasPusAbscess,
+      pusOpacity: !state.hasPusAbscess ? 0.9 : 0,
+    })),
+
+  triggerFlinch: () => {
+    scheduleFlinchReset();
+    set({ isFlinching: true });
+  },
+
+  resetTooth: () => {
+    if (flinchTimeoutId) {
+      clearTimeout(flinchTimeoutId);
+      flinchTimeoutId = null;
+    }
+    stopAnesthesiaInterval();
+    lastPrematurePainLogTime = 0;
+    set((state) => ({
+      isDrilling: false,
+      currentDepthMm: 0,
+      hoveredLayer: 'none',
+      tremorIndex: 0,
+      bleedingOpacity: 0,
+      pusOpacity: 0,
+      hasPusAbscess: false,
+      isFlinching: false,
+      cariesRemainingPct: 100,
+      errorMarkers: [],
+      errorLogs: [],
+      bottleRemainingMl: 10.0,
+      syringeDoseMl: 0.0,
+      administeredDoseMl: 0.0,
+      patientStatus: 'awake',
+      anesthesiaNotice: null,
+      operationDrillSec: 0,
+      anesthesiaOnsetRemainingSec: 0,
+      anesthesiaDurationRemainingSec: 0,
+      anesthesiaDurationTotalSec: 0,
+      hasAnesthesiaOnsetCompleted: false,
+      resetCounter: state.resetCounter + 1,
+    }));
+  },
+
+  logError: (code, message, penalty, severity, position) => {
+    const id = `${code}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+    if (severity === 'critical') {
+      scheduleFlinchReset();
+    }
+
+    set((state) => ({
+      isFlinching: severity === 'critical' ? true : state.isFlinching,
+      bleedingOpacity:
+        severity === 'critical'
+          ? Math.min(0.95, Number((state.bleedingOpacity + 0.5).toFixed(3)))
+          : state.bleedingOpacity,
+      pusOpacity:
+        severity === 'critical' && state.hasPusAbscess
+          ? Math.min(0.95, Number((state.pusOpacity + 0.45).toFixed(3)))
+          : state.pusOpacity,
+      errorMarkers: position
+        ? [...state.errorMarkers, { id, position, severity }]
+        : state.errorMarkers,
+      errorLogs: [
+        ...state.errorLogs,
+        {
+          id,
+          code,
+          message,
+          penalty,
+          severity,
+          timestamp: Date.now(),
+        },
+      ],
+    }));
+  },
+}));
