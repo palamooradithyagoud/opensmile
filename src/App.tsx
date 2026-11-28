@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { SimulatorView } from './SimulatorView.tsx';
 
 const HERO_IMAGE = '/hero-tooth.jpg';
 
@@ -463,6 +464,7 @@ function Navbar() {
 }
 
 export function App() {
+  const [viewMode, setViewMode] = useState<'simulator' | 'landing'>('simulator');
   const [showSplash, setShowSplash] = useState(true);
   const handleSplashComplete = useCallback(() => setShowSplash(false), []);
 
@@ -482,8 +484,30 @@ export function App() {
 
   const s3Reveal = useStaggeredReveal(4);
 
+  if (viewMode === 'simulator') {
+    return (
+      <div className="relative w-full h-screen bg-slate-950 overflow-hidden">
+        {/* Toggle to Landing Page */}
+        <button
+          onClick={() => setViewMode('landing')}
+          className="fixed top-3 right-56 z-50 px-3 py-1.5 rounded-lg bg-slate-900/90 border border-slate-700 hover:border-sky-400 text-xs font-bold text-slate-300 hover:text-white transition-all shadow-xl pointer-events-auto cursor-pointer"
+        >
+          View Landing Page &rarr;
+        </button>
+        <SimulatorView />
+      </div>
+    );
+  }
+
   return (
-    <div className="bg-white">
+    <div className="bg-white relative">
+      {/* Floating Button to Return to DentalSim Surgical HUD */}
+      <button
+        onClick={() => setViewMode('simulator')}
+        className="fixed top-4 right-4 z-50 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs shadow-2xl transition-all cursor-pointer flex items-center gap-2"
+      >
+        <span>Launch 3D Surgical HUD &rarr;</span>
+      </button>
       {showSplash && <SplashScreen onComplete={handleSplashComplete} />}
       <Navbar />
 
