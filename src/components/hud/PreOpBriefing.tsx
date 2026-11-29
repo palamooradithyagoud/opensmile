@@ -230,7 +230,7 @@ export const PreOpBriefing: React.FC<PreOpBriefingProps> = ({
                   <button
                     key={dose}
                     onClick={() => setSelectedDoseMg(dose)}
-                    className={`py-2.5 px-3 rounded-xl border text-center transition-all ${
+                    className={`py-2.5 px-3 min-h-[52px] rounded-xl border text-center transition-all cursor-pointer pointer-events-auto active:scale-95 flex flex-col items-center justify-center ${
                       isSelected
                         ? isThisOverdose
                           ? 'bg-rose-950/50 border-rose-500 text-rose-300 shadow-lg'
@@ -298,7 +298,7 @@ export const PreOpBriefing: React.FC<PreOpBriefingProps> = ({
 
           <button
             onClick={handleStart}
-            className="flex items-center gap-2 px-6 py-2.5 rounded-xl font-bold text-sm text-white bg-sky-600 hover:bg-sky-500 shadow-lg shadow-sky-600/30 transition-all cursor-pointer"
+            className="flex items-center gap-2 px-6 py-2.5 min-h-[52px] rounded-xl font-bold text-sm text-white bg-sky-600 hover:bg-sky-500 shadow-lg shadow-sky-600/30 transition-all cursor-pointer pointer-events-auto active:scale-95"
           >
             <Play className="w-4 h-4 fill-white" /> Start Procedure
           </button>

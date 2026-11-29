@@ -14,6 +14,7 @@ export type DentalTool = ToolType;
 export type ToothLayer =
   | 'none'
   | 'gum'
+  | 'gingiva'
   | 'caries'
   | 'enamel'
   | 'dentin'
@@ -85,6 +86,8 @@ export interface SimState {
   // Pre-Op Decisions
   selectedAnesthesiaMg: number;
   anesthesiaConfirmed: boolean;
+  isAnesthetized: boolean;
+  anesthesiaRemainingSec: number;
 
   // Real-Time Tool & Raycast Metrics (Updated by Person A)
   activeTool: ToolType | null;
@@ -296,6 +299,8 @@ export const useSimStore = create<SimState>((set, get) => ({
   // Pre-Op Decisions Initial State
   selectedAnesthesiaMg: 0,
   anesthesiaConfirmed: false,
+  isAnesthetized: false,
+  anesthesiaRemainingSec: 0,
 
   // Real-Time Tool & Raycast Metrics Initial State
   activeTool: 'diamond_bur',
@@ -355,6 +360,8 @@ export const useSimStore = create<SimState>((set, get) => ({
     set({
       selectedAnesthesiaMg: anesthesiaMg,
       anesthesiaConfirmed: true,
+      isAnesthetized: false,
+      anesthesiaRemainingSec: 0,
       phase: 'active',
     });
   },
@@ -475,6 +482,28 @@ export const useSimStore = create<SimState>((set, get) => ({
         cariesRemainingPct: Math.max(0, Number((s.cariesRemainingPct - pctRemoved).toFixed(1))),
       }));
       return;
+    }
+
+    // Enforce Clinical Anesthesia-First Protocol
+    if (!state.isAnesthetized) {
+      if (!isThrottled('UNANESTHETIZED_DRILLING', 2500)) {
+        get().triggerFlinch();
+        get().logError(
+          'UNANESTHETIZED_DRILLING',
+          'Cannot drill unanesthetized tooth! Select Lidocaine Syringe [4] and inject gum area first.',
+          10,
+          'warn',
+        );
+        if (typeof navigator !== 'undefined' && navigator.vibrate) {
+          navigator.vibrate([70, 40, 70]);
+        }
+      }
+      return;
+    }
+
+    // Haptic pulse during active caries cutting
+    if (typeof navigator !== 'undefined' && navigator.vibrate) {
+      navigator.vibrate(12);
     }
 
     const { isDrilling, bleedingOpacity, heartRateBpm, selectedAnesthesiaMg, logError } = state;
@@ -613,87 +642,29 @@ export const useSimStore = create<SimState>((set, get) => ({
       };
     }),
 
-  injectAnesthesia: (deltaSec: number) =>
+  injectAnesthesia: (_deltaSec?: number) =>
     set((state) => {
-      if (state.syringeDoseMl <= 0.005) {
-        return {
-          syringeDoseMl: 0,
-          anesthesiaNotice: 'Syringe is empty! Draw anesthesia from the bottle first.',
-        };
-      }
-
-      const injected = Math.min(deltaSec * 0.65, state.syringeDoseMl);
-      const nextSyringe = Number(Math.max(0, state.syringeDoseMl - injected).toFixed(3));
-      const nextAdministered = Number((state.administeredDoseMl + injected).toFixed(3));
-      const nextStatus = evaluatePatientStatus(nextAdministered);
-
-      const shouldStartTimer =
-        !state.hasAnesthesiaOnsetCompleted && state.anesthesiaOnsetRemainingSec <= 0;
-      let nextOnsetRemaining = shouldStartTimer
-        ? ANESTHESIA_ONSET_SEC
-        : state.anesthesiaOnsetRemainingSec;
-
-      const fullDurationForNextDose = computePulpalDurationSec(nextAdministered);
-      const oldDurationForPrevDose = computePulpalDurationSec(state.administeredDoseMl);
-      let nextDurationRemaining = state.hasAnesthesiaOnsetCompleted
-        ? Math.min(
-            4500,
-            state.anesthesiaDurationRemainingSec +
-              Math.max(0, fullDurationForNextDose - oldDurationForPrevDose),
-          )
-        : fullDurationForNextDose;
-      let nextDurationTotal = state.hasAnesthesiaOnsetCompleted
-        ? Math.max(state.anesthesiaDurationTotalSec, nextDurationRemaining)
-        : fullDurationForNextDose;
-
-      if (nextStatus === 'coma') {
-        stopAnesthesiaInterval();
-        nextOnsetRemaining = 0;
-        nextDurationRemaining = 0;
-        nextDurationTotal = 0;
-      } else {
-        startAnesthesiaInterval();
-      }
-
-      let notice = `Injected ${nextAdministered.toFixed(2)} mL`;
-      let nextLogs = state.errorLogs;
-
-      if (nextStatus === 'coma') {
-        notice = `OVERDOSE (${nextAdministered.toFixed(2)} mL > ${MAX_SAFE_DOSE_ML.toFixed(1)} mL) — Patient went into a COMA!`;
-        if (state.patientStatus !== 'coma') {
-          nextLogs = [
-            ...state.errorLogs,
-            {
-              id: `ANESTHESIA_COMA-${Date.now()}`,
-              code: 'ANESTHESIA_COMA',
-              message: `Anesthesia overdose (${nextAdministered.toFixed(2)} mL > ${MAX_SAFE_DOSE_ML.toFixed(1)} mL): Patient entered coma.`,
-              penalty: 40,
-              severity: 'critical',
-              timestamp: Date.now(),
-            },
-          ];
-        }
-      } else if (nextOnsetRemaining > 0) {
-        notice =
-          nextStatus === 'anesthetized'
-            ? `Dose reached (${nextAdministered.toFixed(2)} mL) — wait ${formatCountdown(nextOnsetRemaining)} until numb (lasts ${formatCountdown(nextDurationRemaining)}).`
-            : `Injecting (${nextAdministered.toFixed(2)} mL < ${MIN_SAFE_DOSE_ML.toFixed(1)} mL) — onset ${formatCountdown(nextOnsetRemaining)} (est. duration ${formatCountdown(nextDurationRemaining)}).`;
-      } else if (nextStatus === 'underdosed') {
-        notice = `Under-dosed (${nextAdministered.toFixed(2)} mL) — numbing fades in ${formatCountdown(nextDurationRemaining)} (wake-up risk!).`;
-      } else if (nextStatus === 'anesthetized') {
-        notice = `Optimal anesthesia (${nextAdministered.toFixed(2)} mL) — numb for ${formatCountdown(nextDurationRemaining)} before wearing off.`;
-      }
+      const remainingSec =
+        state.selectedAnesthesiaMg >= 72
+          ? 300
+          : state.selectedAnesthesiaMg >= 36
+          ? 180
+          : 120;
 
       return {
-        syringeDoseMl: nextSyringe,
-        administeredDoseMl: nextAdministered,
-        patientStatus: nextStatus,
-        anesthesiaOnsetRemainingSec: nextOnsetRemaining,
-        anesthesiaDurationRemainingSec: nextDurationRemaining,
-        anesthesiaDurationTotalSec: nextDurationTotal,
-        isFlinching: nextStatus === 'coma' ? false : state.isFlinching,
-        anesthesiaNotice: notice,
-        errorLogs: nextLogs,
+        isAnesthetized: true,
+        anesthesiaRemainingSec: remainingSec,
+        activeStressEvent:
+          state.activeStressEvent === 'tachycardia'
+            ? 'none'
+            : state.activeStressEvent,
+        heartRateBpm: 76,
+        isFlinching: false,
+        anesthesiaNotice: `Lidocaine 2% successfully administered (${formatCountdown(
+          remainingSec
+        )} active). Operative field numb.`,
+        patientStatus: 'anesthetized',
+        hasAnesthesiaOnsetCompleted: true,
       };
     }),
 
@@ -836,16 +807,16 @@ export const useSimStore = create<SimState>((set, get) => ({
       flinchTimeoutId = null;
     }
     const state = get();
-    if (state.activeTool === 'syringe') {
-      set({
-        isFlinching: false,
-        heartRateBpm: 76,
-        activeStressEvent:
-          state.activeStressEvent === 'tachycardia' ? 'none' : state.activeStressEvent,
-      });
-    } else {
-      set({ isFlinching: false });
-    }
+    const remainingSec = state.selectedAnesthesiaMg >= 72 ? 300 : 180;
+    set({
+      isAnesthetized: true,
+      anesthesiaRemainingSec: remainingSec,
+      isFlinching: false,
+      heartRateBpm: 76,
+      activeStressEvent:
+        state.activeStressEvent === 'tachycardia' ? 'none' : state.activeStressEvent,
+      anesthesiaNotice: 'Top-up nerve block administered. Tachycardia resolved.',
+    });
   },
 
   triggerBleeding: (opacity = 0.85) =>
@@ -859,6 +830,9 @@ export const useSimStore = create<SimState>((set, get) => ({
 
   triggerFlinch: () => {
     scheduleFlinchReset();
+    if (typeof navigator !== 'undefined' && navigator.vibrate) {
+      navigator.vibrate([70, 40, 70]);
+    }
     set({ isFlinching: true });
   },
 
@@ -875,8 +849,11 @@ export const useSimStore = create<SimState>((set, get) => ({
     const timeSec = Math.floor(state.elapsedMs / 1000);
     const formattedMessage = `[${code}] ${message}`;
 
-    if (severity === 'critical') {
+    if (severity === 'critical' || code === 'PULP_EXPOSURE_CRITICAL') {
       scheduleFlinchReset();
+      if (typeof navigator !== 'undefined' && navigator.vibrate) {
+        navigator.vibrate([70, 40, 70]);
+      }
     }
 
     set({
@@ -941,6 +918,8 @@ export const useSimStore = create<SimState>((set, get) => ({
       cariesRemainingPct: 100,
       selectedAnesthesiaMg: 0,
       anesthesiaConfirmed: false,
+      isAnesthetized: false,
+      anesthesiaRemainingSec: 0,
       activeTool: 'diamond_bur',
       isDrilling: false,
       currentDepthMm: 0.0,

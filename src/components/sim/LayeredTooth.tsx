@@ -15,7 +15,13 @@ const MODEL_PATH = '/models/molar_case1.glb';
 const OCCLUSAL_TOP_Y = 0.95;
 
 function classifyMeshName(name: string): ToothLayer {
-  if (name === 'Gingiva_Collar') return 'gum';
+  if (
+    name === 'Gingiva_Collar' ||
+    name === 'Gingiva_Injection_Zone' ||
+    name.startsWith('Gingiva_')
+  ) {
+    return 'gingiva';
+  }
   if (name.startsWith('Caries_')) return 'caries';
   if (name === 'Nerve_Bundle') return 'nerve';
   if (name === 'Pulp_Chamber') return 'pulp';
@@ -101,6 +107,7 @@ export function LayeredTooth({ targetRef, normalRef }: LayeredToothProps) {
   const activeTool = useSimStore((s) => s.activeTool);
   const isDrilling = useSimStore((s) => s.isDrilling);
   const isFlinching = useSimStore((s) => s.isFlinching);
+  const isAnesthetized = useSimStore((s) => s.isAnesthetized);
   const bleedingOpacity = useSimStore((s) => s.bleedingOpacity);
   const pusOpacity = useSimStore((s) => s.pusOpacity);
   const errorMarkers = useSimStore((s) => s.errorMarkers);
@@ -113,6 +120,7 @@ export function LayeredTooth({ targetRef, normalRef }: LayeredToothProps) {
   const injectAnesthesia = useSimStore((s) => s.injectAnesthesia);
   const tickOperationAnesthesia = useSimStore((s) => s.tickOperationAnesthesia);
   const setAnesthesiaNotice = useSimStore((s) => s.setAnesthesiaNotice);
+  const triggerFlinch = useSimStore((s) => s.triggerFlinch);
   const logError = useSimStore((s) => s.logError);
 
   const toothGroupRef = useRef<THREE.Group>(null);
@@ -356,7 +364,7 @@ export function LayeredTooth({ targetRef, normalRef }: LayeredToothProps) {
 
     if (!activeTool) return;
 
-    if (isDrilling && activeTool === 'syringe' && hoveredLayerRef.current === 'gum') {
+    if (isDrilling && activeTool === 'syringe' && hoveredLayerRef.current === 'gingiva') {
       injectAnesthesia(delta);
     }
 
@@ -364,7 +372,7 @@ export function LayeredTooth({ targetRef, normalRef }: LayeredToothProps) {
       isDrilling &&
       (activeTool === 'diamond_bur' || activeTool === 'excavator') &&
       hoveredLayerRef.current !== 'none' &&
-      hoveredLayerRef.current !== 'gum'
+      hoveredLayerRef.current !== 'gingiva'
     ) {
       tickOperationAnesthesia(delta);
     }
@@ -381,7 +389,7 @@ export function LayeredTooth({ targetRef, normalRef }: LayeredToothProps) {
       isDrilling &&
       activeTool === 'diamond_bur' &&
       hoveredLayerRef.current !== 'none' &&
-      hoveredLayerRef.current !== 'gum'
+      hoveredLayerRef.current !== 'gingiva'
     ) {
       drillPenetrationMmRef.current = Math.min(5.2, drillPenetrationMmRef.current + delta * 1.45);
       const totalDepth = Math.min(6.0, surfaceDepthMmRef.current + drillPenetrationMmRef.current);
@@ -420,7 +428,7 @@ export function LayeredTooth({ targetRef, normalRef }: LayeredToothProps) {
     const visibleHits = e.intersections.filter((hit) => hit.object.visible);
     if (visibleHits.length === 0) return;
 
-    if (e.buttons === 1) {
+    if (e.buttons === 1 || e.pointerType === 'touch' || e.pointerType === 'pen') {
       e.stopPropagation();
     }
 
@@ -454,22 +462,27 @@ export function LayeredTooth({ targetRef, normalRef }: LayeredToothProps) {
     }
     lastCursorRef.current.copy(point);
 
-    const surfaceDepth = Math.min(6.0, Math.max(0, (OCCLUSAL_TOP_Y - point.y) * 5.0));
-    surfaceDepthMmRef.current = surfaceDepth;
-
     const baseLayer = classifyMeshName(primaryHit.object.name);
     hoveredLayerRef.current =
       baseLayer === 'none' && isOverFluidRef.current ? 'enamel' : baseLayer;
 
-    const totalDepth = Math.min(
-      6.0,
-      surfaceDepth +
-        (isDrilling && activeTool === 'diamond_bur' ? drillPenetrationMmRef.current : 0),
-    );
-    updateRaycastMetrics(totalDepth, hoveredLayerRef.current, cursorDelta);
+    if (isDrilling) {
+      const surfaceDepth = Math.min(6.0, Math.max(0, (OCCLUSAL_TOP_Y - point.y) * 5.0));
+      surfaceDepthMmRef.current = surfaceDepth;
+      const totalDepth = Math.min(
+        6.0,
+        surfaceDepth + (activeTool === 'diamond_bur' ? drillPenetrationMmRef.current : 0),
+      );
+      updateRaycastMetrics(totalDepth, hoveredLayerRef.current, cursorDelta);
+    } else {
+      surfaceDepthMmRef.current = 0;
+      updateRaycastMetrics(0, hoveredLayerRef.current, cursorDelta);
+    }
 
     if (
       allowErode &&
+      isDrilling &&
+      isAnesthetized &&
       baseLayer === 'caries' &&
       (activeTool === 'diamond_bur' || activeTool === 'excavator') &&
       !removedCariesRef.current.has(primaryHit.object.name)
@@ -482,34 +495,58 @@ export function LayeredTooth({ targetRef, normalRef }: LayeredToothProps) {
 
   const handlePointerDown = (e: ThreeEvent<PointerEvent>) => {
     if (!activeTool) return;
-    if (e.button !== 0) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
 
     const visibleHits = e.intersections.filter((hit) => hit.object.visible);
     if (visibleHits.length === 0) return;
 
     e.stopPropagation();
-    setDrilling(true);
-    handleRaycast(e, true);
 
     if (activeTool === 'syringe') {
-      const hitGum = visibleHits.some((hit) => hit.object.name === 'Gingiva_Collar');
-      if (!hitGum) {
-        setAnesthesiaNotice('Aim and hold on the pink front gum to inject anesthesia.');
+      const hitGum = visibleHits.some(
+        (hit) =>
+          hit.object.name === 'Gingiva_Collar' ||
+          hit.object.name === 'Gingiva_Injection_Zone' ||
+          hit.object.name.startsWith('Gingiva'),
+      );
+      if (hitGum) {
+        injectAnesthesia(0.5);
+        if (typeof navigator !== 'undefined' && navigator.vibrate) {
+          navigator.vibrate([40, 30, 40]);
+        }
       } else {
-        injectAnesthesia(0.01);
+        setAnesthesiaNotice('Aim and click/tap on the highlighted gum area to inject local anesthesia.');
       }
-    } else if (
-      (activeTool === 'diamond_bur' || activeTool === 'excavator') &&
-      hoveredLayerRef.current !== 'none' &&
-      hoveredLayerRef.current !== 'gum'
-    ) {
+      return;
+    }
+
+    if (activeTool === 'diamond_bur' || activeTool === 'excavator') {
+      if (!isAnesthetized) {
+        triggerFlinch();
+        logError(
+          'UNANESTHETIZED_DRILLING',
+          'Cannot drill unanesthetized tooth! Patient flinched in severe pain. Select Syringe [4] and inject gum first.',
+          10,
+          'warn',
+          [targetRef.current.x, targetRef.current.y, targetRef.current.z],
+        );
+        if (typeof navigator !== 'undefined' && navigator.vibrate) {
+          navigator.vibrate([70, 40, 70]);
+        }
+        return;
+      }
       tickOperationAnesthesia(0.01);
     }
+
+    setDrilling(true);
+    handleRaycast(e, true);
   };
 
   const handlePointerUp = () => {
     setDrilling(false);
     drillPenetrationMmRef.current = 0;
+    surfaceDepthMmRef.current = 0;
+    updateRaycastMetrics(0, hoveredLayerRef.current, 0);
   };
 
   const handlePointerMove = (e: ThreeEvent<PointerEvent>) => {
@@ -522,6 +559,8 @@ export function LayeredTooth({ targetRef, normalRef }: LayeredToothProps) {
     isOverFluidRef.current = false;
     lastCursorRef.current = null;
     drillPenetrationMmRef.current = 0;
+    surfaceDepthMmRef.current = 0;
+    setDrilling(false);
     updateRaycastMetrics(0, 'none', 0);
   };
 
@@ -534,6 +573,45 @@ export function LayeredTooth({ targetRef, normalRef }: LayeredToothProps) {
         onPointerMove={handlePointerMove}
         onPointerOut={handlePointerOut}
       />
+
+      {/* 3D Gum Injection Zone Target Ring when Syringe is equipped */}
+      {activeTool === 'syringe' && (
+        <group
+          position={[0, -0.05, 0.44]}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            injectAnesthesia(0.5);
+            if (typeof navigator !== 'undefined' && navigator.vibrate) {
+              navigator.vibrate([40, 30, 40]);
+            }
+          }}
+        >
+          {/* Target Ring */}
+          <mesh name="Gingiva_Injection_Zone" rotation={[-Math.PI / 2, 0, 0]}>
+            <ringGeometry args={[0.07, 0.13, 32]} />
+            <meshStandardMaterial
+              color="#06b6d4"
+              emissive="#10b981"
+              emissiveIntensity={1.8}
+              transparent
+              opacity={0.85}
+              side={THREE.DoubleSide}
+            />
+          </mesh>
+          {/* Inner Target Center */}
+          <mesh rotation={[-Math.PI / 2, 0, 0]}>
+            <circleGeometry args={[0.065, 32]} />
+            <meshStandardMaterial
+              color="#06b6d4"
+              emissive="#06b6d4"
+              emissiveIntensity={1.0}
+              transparent
+              opacity={0.4}
+              side={THREE.DoubleSide}
+            />
+          </mesh>
+        </group>
+      )}
 
       {/* 3D Crimson Error Markers */}
       {errorMarkers.map((marker) => (

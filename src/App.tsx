@@ -2475,7 +2475,10 @@ export function App() {
 
   if (viewMode === 'simulator') {
     return (
-      <div className="relative w-screen h-screen overflow-hidden bg-slate-950 select-none">
+      <div
+        className="relative w-screen h-screen overflow-hidden bg-slate-950 select-none touch-none"
+        style={{ touchAction: 'none', overscrollBehavior: 'none' }}
+      >
         {/* Navigation Bar Toggle Button to Return to BDS Platform */}
         <button
           onClick={() => setViewMode('landing')}

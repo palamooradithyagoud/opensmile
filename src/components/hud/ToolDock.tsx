@@ -57,20 +57,27 @@ const TOOLS: ToolConfig[] = [
 export const ToolDock: React.FC = () => {
   const activeTool = useSimStore((s) => s.activeTool);
   const isDrilling = useSimStore((s) => s.isDrilling);
+  const isAnesthetized = useSimStore((s) => s.isAnesthetized);
+  const phase = useSimStore((s) => s.phase);
   const setTool = useSimStore((s) => s.setTool);
+
+  const needsAnesthesiaFirst = phase === 'active' && !isAnesthetized;
 
   return (
     <div className="flex items-center gap-2.5 p-2 rounded-2xl bg-slate-950/90 backdrop-blur-md border border-slate-800 shadow-2xl pointer-events-auto select-none">
       {TOOLS.map((t) => {
         const Icon = t.icon;
         const isActive = activeTool === t.id;
+        const isSyringeStep1 = needsAnesthesiaFirst && t.id === 'syringe';
 
         return (
           <button
             key={t.id}
             onClick={() => setTool(t.id)}
-            className={`relative flex items-center gap-3 px-3.5 py-2.5 rounded-xl border text-left transition-all duration-200 cursor-pointer group ${
-              isActive
+            className={`relative flex items-center gap-3 px-3.5 py-2.5 min-h-[52px] rounded-xl border text-left transition-all duration-200 cursor-pointer pointer-events-auto active:scale-95 group ${
+              isSyringeStep1
+                ? 'bg-cyan-950/70 border-cyan-400 ring-2 ring-cyan-400 animate-pulse shadow-[0_0_20px_rgba(34,211,238,0.7)] text-white'
+                : isActive
                 ? 'bg-cyan-950/40 border-cyan-400 text-white shadow-lg shadow-cyan-950/60 ring-1 ring-cyan-400/40'
                 : 'bg-slate-900/60 border-slate-800/80 text-slate-300 hover:bg-slate-800/70 hover:border-slate-700'
             }`}

@@ -10,8 +10,7 @@ import { AnesthesiaBottle } from './AnesthesiaBottle';
 
 function ControlsRig() {
   const { camera, gl } = useThree();
-  const activeTool = useSimStore((s) => s.activeTool);
-  const canOrbit = activeTool === null;
+  const isDrilling = useSimStore((s) => s.isDrilling);
 
   return (
     <OrbitControls
@@ -19,22 +18,22 @@ function ControlsRig() {
       args={[camera, gl.domElement]}
       domElement={gl.domElement}
       target={[0, -0.08, 0]}
-      enabled={canOrbit}
+      enabled={!isDrilling}
       enableDamping={true}
       dampingFactor={0.08}
-      enableRotate={canOrbit}
-      enableZoom={canOrbit}
-      enablePan={canOrbit}
+      enableRotate={!isDrilling}
+      enableZoom={!isDrilling}
+      enablePan={false}
       minDistance={1.4}
       maxDistance={6.0}
       maxPolarAngle={Math.PI / 1.65}
       mouseButtons={{
-        LEFT: THREE.MOUSE.ROTATE,
+        LEFT: undefined,
         MIDDLE: THREE.MOUSE.DOLLY,
         RIGHT: THREE.MOUSE.ROTATE,
       }}
       touches={{
-        ONE: THREE.TOUCH.ROTATE,
+        ONE: undefined,
         TWO: THREE.TOUCH.DOLLY_ROTATE,
       }}
     />
@@ -44,10 +43,27 @@ function ControlsRig() {
 export function DentalCanvas() {
   const targetRef = useRef(new THREE.Vector3(0, 0.55, 0));
   const normalRef = useRef(new THREE.Vector3(0, 1, 0));
+  const setDrilling = useSimStore((s) => s.setDrilling);
+  const updateRaycastMetrics = useSimStore((s) => s.updateRaycastMetrics);
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length >= 2) {
+      setDrilling(false);
+      updateRaycastMetrics(0, 'none', 0);
+    }
+  };
 
   return (
-    <div className="relative z-0 h-full w-full touch-none select-none bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950">
-      <Canvas shadows camera={{ position: [0.35, 1.45, 2.85], fov: 40 }}>
+    <div
+      onTouchStart={handleTouchStart}
+      className="relative z-0 h-full w-full touch-none select-none bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950"
+      style={{ touchAction: 'none', overscrollBehavior: 'none' }}
+    >
+      <Canvas
+        shadows
+        camera={{ position: [0.35, 1.45, 2.85], fov: 40 }}
+        style={{ touchAction: 'none' }}
+      >
         <color attach="background" args={['#0b1120']} />
 
         {/* Crisp clinical studio lighting */}

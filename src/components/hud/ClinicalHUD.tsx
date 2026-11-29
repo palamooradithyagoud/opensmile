@@ -16,6 +16,7 @@ import {
   Flame,
   Droplets,
   Zap,
+  Syringe,
 } from 'lucide-react';
 import { useSimStore, ToolType } from '../../store/useSimStore';
 import { useTelemetryRecorder } from '../../hooks/useTelemetryRecorder';
@@ -33,6 +34,9 @@ export const ClinicalHUD: React.FC = () => {
 
   // Zustand Store Selectors
   const phase = useSimStore((s) => s.phase);
+  const activeTool = useSimStore((s) => s.activeTool);
+  const isAnesthetized = useSimStore((s) => s.isAnesthetized);
+  const anesthesiaRemainingSec = useSimStore((s) => s.anesthesiaRemainingSec);
   const selectedCase = useSimStore((s) => s.selectedCase);
   const elapsedMs = useSimStore((s) => s.elapsedMs);
   const cariesRemainingPct = useSimStore((s) => s.cariesRemainingPct);
@@ -59,6 +63,23 @@ export const ClinicalHUD: React.FC = () => {
 
     return () => window.clearInterval(timer);
   }, [phase]);
+
+  // Anesthesia countdown timer
+  useEffect(() => {
+    if (phase !== 'active' || !isAnesthetized) return;
+
+    const timer = window.setInterval(() => {
+      useSimStore.setState((s) => {
+        const next = Math.max(0, s.anesthesiaRemainingSec - 1);
+        return {
+          anesthesiaRemainingSec: next,
+          isAnesthetized: next > 0,
+        };
+      });
+    }, 1000);
+
+    return () => window.clearInterval(timer);
+  }, [phase, isAnesthetized]);
 
   // 2. Global Keyboard Shortcuts (1, 2, 3, 4 to switch active instrument)
   useEffect(() => {
@@ -185,6 +206,18 @@ export const ClinicalHUD: React.FC = () => {
             </span>
           </div>
 
+          {/* Step 1 Pre-Drilling Local Anesthesia Banner */}
+          {phase === 'active' && !isAnesthetized && (
+            <div className="w-full py-1.5 px-4 rounded-lg border border-cyan-400 bg-cyan-950/90 text-cyan-200 text-xs font-bold text-center flex items-center justify-center gap-2 shadow-lg animate-pulse pointer-events-auto">
+              <Syringe className="w-4 h-4 text-cyan-300 shrink-0" />
+              <span>
+                {activeTool === 'syringe'
+                  ? 'Click or tap the highlighted gum area to inject Lidocaine'
+                  : 'Step 1: Select Syringe [4] & click/tap gum area to administer local anesthesia'}
+              </span>
+            </div>
+          )}
+
           {/* Active Stress Banner */}
           {activeStressEvent !== 'none' && (
             <div
@@ -224,6 +257,20 @@ export const ClinicalHUD: React.FC = () => {
                     [4] to administer top-up block!
                   </span>
                 </>
+              )}
+            </div>
+          )}
+
+          {/* Adaptive Control Hint Pill */}
+          {phase === 'active' && isAnesthetized && activeStressEvent === 'none' && (
+            <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900/80 border border-slate-800 text-[11px] text-slate-300 pointer-events-auto">
+              <span className="hidden sm:inline">Left-Click &amp; Hold to operate tool &bull; Right-Click Drag to rotate</span>
+              <span className="sm:hidden">1-Finger Drag to operate tool &bull; 2-Finger Pinch/Drag to rotate &amp; zoom</span>
+              {anesthesiaRemainingSec > 0 && (
+                <span className="font-mono text-cyan-400 font-bold ml-1">
+                  &bull; Anesthesia: {Math.floor(anesthesiaRemainingSec / 60)}:
+                  {String(anesthesiaRemainingSec % 60).padStart(2, '0')}
+                </span>
               )}
             </div>
           )}
